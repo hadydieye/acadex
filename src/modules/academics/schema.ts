@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { LESSON_TYPES } from '@/db/schema/enums';
 import { isIsoDate, MAX_YEAR_MONTHS, periodIssue, SUBJECT_COLORS } from './rules';
 
 /** Schémas Zod du module academics (API_SPECIFICATION §2.1 et §2.6, M02 §5). */
@@ -198,5 +199,28 @@ export type UpdateChapterInput = z.input<typeof updateChapterSchema>;
 
 export const reorderChaptersSchema = z.object({
   subjectId: uuid,
+  orderedIds: z.array(uuid).min(1),
+});
+
+// --- Leçons (FR-ACAD-007, -008) ---
+export const upsertLessonSchema = z.object({
+  id: uuid.optional(),
+  /** En modification, un autre chapitre de la même matière déplace la leçon (BR-013). */
+  chapterId: uuid,
+  title: z
+    .string()
+    .trim()
+    .min(2, 'Le titre compte au moins 2 caractères.')
+    .max(200, 'Le titre compte au plus 200 caractères.'),
+  lessonType: z.enum(LESSON_TYPES, { errorMap: () => ({ message: 'Type de séance invalide.' }) }),
+  scheduledDate: optionalDate,
+});
+export type UpsertLessonInput = z.input<typeof upsertLessonSchema>;
+
+/** Lecture explicite d'une leçon (BR-087) ; extension de `upsertLesson` pour l'action unitaire. */
+export const setLessonReadSchema = z.object({ id: uuid, isRead: z.boolean() });
+
+export const reorderLessonsSchema = z.object({
+  chapterId: uuid,
   orderedIds: z.array(uuid).min(1),
 });

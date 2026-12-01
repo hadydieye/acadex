@@ -1,10 +1,14 @@
 import 'server-only';
 import { and, asc, eq, max, ne, sql } from 'drizzle-orm';
 import { getDb, type Db } from '@/db';
-import { academicYears, chapters, semesters, subjects } from '@/db/schema';
+import { academicYears, chapters, lessons, semesters, subjects } from '@/db/schema';
 import { isUniqueViolation } from '@/lib/db-errors';
 import { ConflictError, NotFoundError, UnprocessableError, ValidationError } from '@/lib/errors';
-import { initChapterProgress } from '@/modules/progress';
+import {
+  initChapterProgress,
+  recomputeChapterProgress,
+  recordChapterStudy,
+} from '@/modules/progress';
 import {
   confirmationMatches,
   isSameIdSet,
@@ -22,6 +26,8 @@ import {
   type createSubjectSchema,
   type DeletionEntity,
   type reorderChaptersSchema,
+  type reorderLessonsSchema,
+  type upsertLessonSchema,
   type updateChapterSchema,
   type updateSubjectSchema,
   type updateAcademicYearSchema,
@@ -485,6 +491,160 @@ export async function reorderChapters(
     await writeChapterOrder(tx, userId, input.orderedIds);
   });
   return { subjectId: input.subjectId };
+}
+
+// --- Leçons ---
+
+async function findLesson(db: Db | Tx, userId: string, id: string) {
+  const [lesson] = await db
+    .select()
+    .from(lessons)
+    .where(and(eq(lessons.id, id), eq(lessons.userId, userId)))
+    .limit(1);
+  if (!lesson) throw new NotFoundError();
+  return lesson;
+}
+
+async function siblingLessonIds(db: Db | Tx, userId: string, chapterId: string) {
+  const rows = await db
+    .select({ id: lessons.id })
+    .from(lessons)
+    .where(and(eq(lessons.chapterId, chapterId), eq(lessons.userId, userId)))
+    .orderBy(asc(lessons.orderIndex), asc(lessons.createdAt));
+  return rows.map((r) => r.id);
+}
+
+async function writeLessonOrder(tx: Tx, userId: string, orderedIds: readonly string[]) {
+  for (const [i, id] of orderedIds.entries()) {
+    await tx
+      .update(lessons)
+      .set({ orderIndex: i + 1 })
+      .where(and(eq(lessons.id, id), eq(lessons.userId, userId)));
+  }
+}
+
+async function nextLessonIndex(tx: Tx, userId: string, chapterId: string) {
+  const [last] = await tx
+    .select({ max: max(lessons.orderIndex) })
+    .from(lessons)
+    .where(and(eq(lessons.chapterId, chapterId), eq(lessons.userId, userId)));
+  return (last?.max ?? 0) + 1;
+}
+
+export type LessonResult = { id: string; chapterId: string; warnings: DateWarning[] };
+
+/**
+ * `upsertLesson` : création en fin de chapitre, ou modification ; un `chapterId` différent
+ * déplace la leçon en fin de chapitre cible, uniquement dans la même matière (BR-013).
+ */
+export async function upsertLesson(
+  userId: string,
+  input: z.output<typeof upsertLessonSchema>,
+): Promise<LessonResult> {
+  const db = getDb();
+  const target = await findChapter(db, userId, input.chapterId);
+  const semester = await semesterOfSubject(db, userId, target.subjectId);
+  const fields = {
+    title: input.title,
+    lessonType: input.lessonType,
+    scheduledDate: input.scheduledDate ?? null,
+  };
+
+  let id: string;
+  let previousChapterId: string | null = null;
+  if (input.id) {
+    const lesson = await findLesson(db, userId, input.id);
+    id = lesson.id;
+    if (lesson.chapterId !== target.id) {
+      const source = await findChapter(db, userId, lesson.chapterId);
+      if (source.subjectId !== target.subjectId) {
+        throw new UnprocessableError(
+          'Une leçon ne peut être déplacée que vers un chapitre de la même matière.',
+          'MOVE_OUTSIDE_SUBJECT',
+        );
+      }
+      previousChapterId = source.id;
+    }
+    await db.transaction(async (tx) => {
+      await tx
+        .update(lessons)
+        .set(
+          previousChapterId
+            ? {
+                ...fields,
+                chapterId: target.id,
+                orderIndex: await nextLessonIndex(tx, userId, target.id),
+              }
+            : fields,
+        )
+        .where(and(eq(lessons.id, id), eq(lessons.userId, userId)));
+      if (previousChapterId) {
+        await writeLessonOrder(tx, userId, await siblingLessonIds(tx, userId, previousChapterId));
+      }
+    });
+  } else {
+    id = await db.transaction(async (tx) => {
+      const [lesson] = await tx
+        .insert(lessons)
+        .values({
+          userId,
+          chapterId: target.id,
+          ...fields,
+          orderIndex: await nextLessonIndex(tx, userId, target.id),
+        })
+        .returning({ id: lessons.id });
+      return lesson!.id;
+    });
+  }
+
+  // Le nombre de leçons change l'état « Lu » du chapitre (M06 §4.3, règle 4).
+  await recomputeChapterProgress(userId, target.id);
+  if (previousChapterId) await recomputeChapterProgress(userId, previousChapterId);
+
+  const warning = semesterDateWarning(input.scheduledDate, semester);
+  return { id, chapterId: target.id, warnings: warning ? [warning] : [] };
+}
+
+/** Marquer comme lue / non lue par action explicite (FR-ACAD-008, BR-087). */
+export async function setLessonRead(userId: string, id: string, isRead: boolean) {
+  const db = getDb();
+  const lesson = await findLesson(db, userId, id);
+  await db
+    .update(lessons)
+    .set({ isRead })
+    .where(and(eq(lessons.id, id), eq(lessons.userId, userId)));
+  const progress = isRead
+    ? await recordChapterStudy(userId, lesson.chapterId)
+    : await recomputeChapterProgress(userId, lesson.chapterId);
+  return { id, chapterId: lesson.chapterId, ...progress };
+}
+
+/** Notes et documents liés sont détachés (`lesson_id = NULL`, DATABASE_SCHEMA §4). */
+export async function deleteLesson(userId: string, id: string) {
+  const db = getDb();
+  const lesson = await findLesson(db, userId, id);
+  await db.transaction(async (tx) => {
+    await tx.delete(lessons).where(and(eq(lessons.id, id), eq(lessons.userId, userId)));
+    await writeLessonOrder(tx, userId, await siblingLessonIds(tx, userId, lesson.chapterId));
+  });
+  await recomputeChapterProgress(userId, lesson.chapterId);
+  return { id, chapterId: lesson.chapterId };
+}
+
+export async function reorderLessons(userId: string, input: z.output<typeof reorderLessonsSchema>) {
+  const db = getDb();
+  await findChapter(db, userId, input.chapterId);
+  await db.transaction(async (tx) => {
+    const current = await siblingLessonIds(tx, userId, input.chapterId);
+    if (!isSameIdSet(current, input.orderedIds)) {
+      throw new ConflictError(
+        'La liste des leçons a changé entre-temps. Rechargez la page.',
+        'STALE_ORDER',
+      );
+    }
+    await writeLessonOrder(tx, userId, input.orderedIds);
+  });
+  return { chapterId: input.chapterId };
 }
 
 // --- Impact de suppression (BR-018, M02 §6) ---

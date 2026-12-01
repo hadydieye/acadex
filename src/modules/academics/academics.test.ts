@@ -156,3 +156,22 @@ describe('incrément 2 — règles chapitres', () => {
     ).toBe(2);
   });
 });
+
+describe('incrément 3 — leçons', () => {
+  it('M06 §4.4 — état d’une leçon', async () => {
+    const { lessonState } = await import('./rules');
+    expect(lessonState(false, 0)).toBe('not_started');
+    expect(lessonState(false, 2)).toBe('in_progress');
+    expect(lessonState(true, 0)).toBe('read');
+  });
+
+  it('upsertLessonSchema : type obligatoire parmi cm/td/tp/self_study', async () => {
+    const { upsertLessonSchema } = await import('./schema');
+    const base = { chapterId: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d', title: 'Cours 1' };
+    expect(upsertLessonSchema.safeParse({ ...base, lessonType: 'td' }).success).toBe(true);
+    expect(upsertLessonSchema.safeParse({ ...base, lessonType: 'atelier' }).success).toBe(false);
+    expect(
+      upsertLessonSchema.parse({ ...base, lessonType: 'cm', scheduledDate: '' }).scheduledDate,
+    ).toBeUndefined();
+  });
+});

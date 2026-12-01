@@ -1,9 +1,7 @@
 'use client';
 
-import { ArrowDown, ArrowUp, GripVertical, Pencil, Trash2 } from 'lucide-react';
-import { useRouter } from 'next/navigation';
-import { useEffect, useState, useTransition } from 'react';
-import { toast } from 'sonner';
+import { GripVertical, Pencil, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { Button } from '@/components/ui/button';
 import { cn, formatDate } from '@/lib/utils';
@@ -11,19 +9,10 @@ import { deleteChapter, reorderChapters } from '../actions';
 import type { ChapterRow } from '../queries';
 import { ChapterFormDialog } from './chapter-form-dialog';
 import { DeleteEntityDialog } from './delete-entity-dialog';
+import { ReorderButtons } from './reorder-buttons';
+import { useReorderable } from './use-reorderable';
 
-function move<T>(list: readonly T[], from: number, to: number): T[] {
-  const next = [...list];
-  const [item] = next.splice(from, 1);
-  if (item !== undefined) next.splice(to, 0, item);
-  return next;
-}
-
-/**
- * Chapitres ordonnables (FR-ACAD-006) : glisser-déposer à la souris et boutons Monter /
- * Descendre au clavier et au toucher. L'ordre est appliqué tout de suite puis persisté ; en cas
- * d'échec, l'ordre précédent est restauré.
- */
+/** Chapitres ordonnables d'une matière (SCR-ACAD-03, FR-ACAD-006, FR-ACAD-012). */
 export function ChapterList({
   subjectId,
   semester,
@@ -33,41 +22,10 @@ export function ChapterList({
   semester: { startDate: string; endDate: string };
   chapters: ChapterRow[];
 }) {
-  const router = useRouter();
-  const [items, setItems] = useState(chapters);
-  const [dragIndex, setDragIndex] = useState<number | null>(null);
-  const [announcement, setAnnouncement] = useState('');
-  const [, startTransition] = useTransition();
-
-  useEffect(() => setItems(chapters), [chapters]);
-
-  function persist(next: ChapterRow[], movedTitle: string, position: number) {
-    const previous = items;
-    setItems(next);
-    setAnnouncement(`${movedTitle} déplacé en position ${position} sur ${next.length}.`);
-    startTransition(async () => {
-      const result = await reorderChapters({ subjectId, orderedIds: next.map((c) => c.id) });
-      if (!result.ok) {
-        setItems(previous);
-        toast.error(result.error.message, { duration: 8000 });
-        return;
-      }
-      router.refresh();
-    });
-  }
-
-  function moveBy(index: number, delta: -1 | 1) {
-    const target = index + delta;
-    if (target < 0 || target >= items.length) return;
-    const title = items[index]?.title ?? '';
-    persist(move(items, index, target), title, target + 1);
-    // Le focus suit l'élément déplacé (même bouton dans sa nouvelle ligne).
-    requestAnimationFrame(() => {
-      document
-        .querySelector<HTMLButtonElement>(`[data-move="${delta}"][data-index="${target}"]`)
-        ?.focus();
-    });
-  }
+  const { items, dragIndex, announcement, moveBy, dragProps } = useReorderable(
+    chapters,
+    (orderedIds) => reorderChapters({ subjectId, orderedIds }),
+  );
 
   return (
     <>
@@ -78,21 +36,7 @@ export function ChapterList({
         {items.map((c, index) => (
           <li
             key={c.id}
-            draggable
-            onDragStart={(e) => {
-              setDragIndex(index);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onDragOver={(e) => {
-              if (dragIndex !== null) e.preventDefault();
-            }}
-            onDrop={(e) => {
-              e.preventDefault();
-              if (dragIndex === null || dragIndex === index) return;
-              persist(move(items, dragIndex, index), items[dragIndex]?.title ?? '', index + 1);
-              setDragIndex(null);
-            }}
-            onDragEnd={() => setDragIndex(null)}
+            {...dragProps(index)}
             className={cn(
               'flex flex-col gap-3 p-3 sm:flex-row sm:items-center',
               dragIndex === index && 'opacity-50',
@@ -109,7 +53,12 @@ export function ChapterList({
               </span>
               <div className="flex min-w-0 flex-col gap-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-medium">{c.title}</span>
+                  <Link
+                    href={`/academics/chapters/${c.id}`}
+                    className="font-medium underline-offset-4 hover:underline"
+                  >
+                    {c.title}
+                  </Link>
                   <StatusBadge label={c.statusLabel} tone={c.statusTone} />
                 </div>
                 <p className="text-xs text-muted-foreground">
@@ -123,28 +72,13 @@ export function ChapterList({
               <span className="mr-2 font-heading text-lg font-bold tabular-nums">
                 {Math.round(c.masteryPct)} %
               </span>
-              <Button
-                variant="ghost"
-                size="icon"
-                data-move={-1}
-                data-index={index}
-                disabled={index === 0}
-                aria-label={`Monter ${c.title}`}
-                onClick={() => moveBy(index, -1)}
-              >
-                <ArrowUp strokeWidth={1.75} aria-hidden />
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon"
-                data-move={1}
-                data-index={index}
-                disabled={index === items.length - 1}
-                aria-label={`Descendre ${c.title}`}
-                onClick={() => moveBy(index, 1)}
-              >
-                <ArrowDown strokeWidth={1.75} aria-hidden />
-              </Button>
+              <ReorderButtons
+                scope="chapters"
+                index={index}
+                count={items.length}
+                title={c.title}
+                onMove={(delta) => moveBy(index, delta, 'chapters')}
+              />
               <ChapterFormDialog
                 subjectId={subjectId}
                 semester={semester}

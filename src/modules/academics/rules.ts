@@ -98,3 +98,18 @@ export function semesterDateWarning(
   if (!date) return null;
   return date < semester.startDate || date > semester.endDate ? 'OUTSIDE_SEMESTER' : null;
 }
+
+export const LESSON_TYPE_LABELS = {
+  cm: 'Cours magistral',
+  td: 'Travaux dirigés',
+  tp: 'Travaux pratiques',
+  self_study: 'Étude personnelle',
+} as const;
+
+export type LessonState = 'not_started' | 'in_progress' | 'read';
+
+/** État d'une leçon (M06 §4.4) : lue par action explicite, en cours dès qu'une note existe. */
+export function lessonState(isRead: boolean, notesCount: number): LessonState {
+  if (isRead) return 'read';
+  return notesCount > 0 ? 'in_progress' : 'not_started';
+}

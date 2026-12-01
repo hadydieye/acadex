@@ -1,7 +1,14 @@
 import 'server-only';
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
-import { academicYears, chapters, progressRecords, semesters, subjects } from '@/db/schema';
+import {
+  academicYears,
+  chapters,
+  lessons,
+  progressRecords,
+  semesters,
+  subjects,
+} from '@/db/schema';
 import { CHAPTER_STATUS_META, subjectMastery, type ChapterStatus } from '@/modules/progress';
 
 /** Lectures du module academics pour les React Server Components (API_SPECIFICATION §1). */
@@ -263,5 +270,103 @@ export async function getSubjectDetail(
       endDate: subject.semesterEnd,
     },
     chapters: chapterRows,
+  };
+}
+
+export type LessonRow = {
+  id: string;
+  title: string;
+  lessonType: (typeof lessons.$inferSelect)['lessonType'];
+  scheduledDate: string | null;
+  isRead: boolean;
+  notesCount: number;
+};
+
+export type ChapterDetail = {
+  id: string;
+  title: string;
+  description: string | null;
+  difficulty: number;
+  targetDate: string | null;
+  status: ChapterStatus;
+  statusLabel: string;
+  statusTone: (typeof CHAPTER_STATUS_META)[ChapterStatus]['tone'];
+  masteryPct: number;
+  hasPracticalValidation: boolean;
+  subject: { id: string; name: string; colorHex: string };
+  semester: { startDate: string; endDate: string };
+  /** Chapitres de la même matière : cibles possibles d'un déplacement de leçon (BR-013). */
+  siblings: Array<{ id: string; title: string }>;
+  lessons: LessonRow[];
+};
+
+/** SCR-ACAD-04 : chapitre, progression et leçons ordonnées. */
+export async function getChapterDetail(
+  userId: string,
+  chapterId: string,
+): Promise<ChapterDetail | null> {
+  const db = getDb();
+  const [row] = await db
+    .select({
+      id: chapters.id,
+      title: chapters.title,
+      description: chapters.description,
+      difficulty: chapters.difficulty,
+      targetDate: chapters.targetDate,
+      status: chapters.status,
+      mastery: progressRecords.computedMasteryPct,
+      practical: progressRecords.hasPracticalValidation,
+      subjectId: subjects.id,
+      subjectName: subjects.name,
+      colorHex: subjects.colorHex,
+      semesterStart: semesters.startDate,
+      semesterEnd: semesters.endDate,
+    })
+    .from(chapters)
+    .innerJoin(subjects, eq(subjects.id, chapters.subjectId))
+    .innerJoin(semesters, eq(semesters.id, subjects.semesterId))
+    .leftJoin(progressRecords, eq(progressRecords.chapterId, chapters.id))
+    .where(and(eq(chapters.id, chapterId), eq(chapters.userId, userId)))
+    .limit(1);
+  if (!row) return null;
+
+  const [lessonRows, siblings] = await Promise.all([
+    db
+      .select({
+        id: lessons.id,
+        title: lessons.title,
+        lessonType: lessons.lessonType,
+        scheduledDate: lessons.scheduledDate,
+        isRead: lessons.isRead,
+        notesCount:
+          sql<number>`(select count(*) from notes n where n.lesson_id = ${lessons.id})`.mapWith(
+            Number,
+          ),
+      })
+      .from(lessons)
+      .where(and(eq(lessons.chapterId, chapterId), eq(lessons.userId, userId)))
+      .orderBy(asc(lessons.orderIndex), asc(lessons.createdAt)),
+    db
+      .select({ id: chapters.id, title: chapters.title })
+      .from(chapters)
+      .where(and(eq(chapters.subjectId, row.subjectId), eq(chapters.userId, userId)))
+      .orderBy(asc(chapters.orderIndex)),
+  ]);
+
+  return {
+    id: row.id,
+    title: row.title,
+    description: row.description,
+    difficulty: row.difficulty,
+    targetDate: row.targetDate,
+    status: row.status,
+    statusLabel: CHAPTER_STATUS_META[row.status].label,
+    statusTone: CHAPTER_STATUS_META[row.status].tone,
+    masteryPct: Number(row.mastery ?? 0),
+    hasPracticalValidation: row.practical ?? false,
+    subject: { id: row.subjectId, name: row.subjectName, colorHex: row.colorHex },
+    semester: { startDate: row.semesterStart, endDate: row.semesterEnd },
+    siblings,
+    lessons: lessonRows,
   };
 }

@@ -403,3 +403,131 @@ describe('Matières et chapitres (incrément 2)', () => {
     await sql`delete from public.documents where id = ${doc.id}`;
   });
 });
+
+describe('Leçons (incrément 3)', () => {
+  async function setup() {
+    const { s1Id } = await currentYearAndSemester();
+    const subjectBase = {
+      code: undefined,
+      professorName: undefined,
+      credits: 3,
+      colorHex: '#C5A66D' as const,
+      targetMasteryPct: 80,
+    };
+    const m = await academics.createSubject(ownerId, {
+      ...subjectBase,
+      semesterId: s1Id,
+      name: 'Analyse',
+    });
+    const other = await academics.createSubject(ownerId, {
+      ...subjectBase,
+      semesterId: s1Id,
+      name: 'Algèbre',
+    });
+    const chapter = (subjectId: string, title: string) =>
+      academics.createChapter(ownerId, {
+        subjectId,
+        title,
+        description: undefined,
+        difficulty: 3,
+        targetDate: undefined,
+      });
+    const c1 = await chapter(m.id, 'C1');
+    const c2 = await chapter(m.id, 'C2');
+    const foreign = await chapter(other.id, 'Matrices');
+    const lesson = (chapterId: string, title: string) =>
+      academics.upsertLesson(ownerId, {
+        chapterId,
+        title,
+        lessonType: 'cm',
+        scheduledDate: undefined,
+      });
+    return { c1, c2, foreign, lesson };
+  }
+
+  it('TC-ACAD-009 — déplacement vers une autre matière refusé, vers C2 de la même matière accepté', async () => {
+    const { c1, c2, foreign, lesson } = await setup();
+    const l = await lesson(c1.id, 'Cours 1');
+    await expectAppError(
+      academics.upsertLesson(ownerId, {
+        id: l.id,
+        chapterId: foreign.id,
+        title: 'Cours 1',
+        lessonType: 'cm',
+        scheduledDate: undefined,
+      }),
+      'UNPROCESSABLE',
+      'MOVE_OUTSIDE_SUBJECT',
+    );
+    await academics.upsertLesson(ownerId, {
+      id: l.id,
+      chapterId: c2.id,
+      title: 'Cours 1',
+      lessonType: 'cm',
+      scheduledDate: undefined,
+    });
+    const [row] = await sql<
+      { chapter_id: string }[]
+    >`select chapter_id from public.lessons where id = ${l.id}`;
+    expect(row?.chapter_id).toBe(c2.id);
+  });
+
+  it('TC-ACAD-010 — marquer comme lue : is_read, last_studied_at et maîtrise ≤ 40 %', async () => {
+    const { c1, lesson } = await setup();
+    const l1 = await lesson(c1.id, 'Cours 1');
+    await lesson(c1.id, 'Cours 2');
+    const first = await academics.setLessonRead(ownerId, l1.id, true);
+    expect(first.status).toBe('in_progress');
+    const [row] = await sql<{ is_read: boolean; last: Date | null; mastery: string }[]>`
+      select l.is_read, p.last_studied_at as last, p.computed_mastery_pct as mastery
+      from public.lessons l join public.progress_records p on p.chapter_id = l.chapter_id
+      where l.id = ${l1.id}`;
+    expect(row?.is_read).toBe(true);
+    expect(row?.last).not.toBeNull();
+    expect(Number(row?.mastery)).toBeLessThanOrEqual(40);
+  });
+
+  it('toutes les leçons lues : chapitre Lu ; une leçon ajoutée le repasse En cours', async () => {
+    const { c1, lesson } = await setup();
+    const l1 = await lesson(c1.id, 'Cours 1');
+    expect((await academics.setLessonRead(ownerId, l1.id, true)).status).toBe('read');
+    await lesson(c1.id, 'Cours 2');
+    const [row] = await sql<
+      { status: string }[]
+    >`select status from public.chapters where id = ${c1.id}`;
+    expect(row?.status).toBe('in_progress');
+  });
+
+  it('supprimer une leçon conserve ses notes au niveau du chapitre et renumérote', async () => {
+    const { c1, lesson } = await setup();
+    const l1 = await lesson(c1.id, 'Cours 1');
+    const l2 = await lesson(c1.id, 'Cours 2');
+    const note = await firstRow(sql<{ id: string }[]>`
+      insert into public.notes (user_id, chapter_id, lesson_id, title, content_json)
+      values (${ownerId}, ${c1.id}, ${l1.id}, 'Note', '{}') returning id`);
+    expect((await academics.getDeletionImpact(ownerId, 'lesson', l1.id)).detached.notes).toBe(1);
+    await academics.deleteLesson(ownerId, l1.id);
+    const [n] = await sql<{ chapter_id: string; lesson_id: string | null }[]>`
+      select chapter_id, lesson_id from public.notes where id = ${note.id}`;
+    expect(n).toEqual({ chapter_id: c1.id, lesson_id: null });
+    const [l] = await sql<
+      { order_index: number }[]
+    >`select order_index from public.lessons where id = ${l2.id}`;
+    expect(l?.order_index).toBe(1);
+  });
+
+  it('reorderLessons : ordre persistant, liste incomplète refusée', async () => {
+    const { c1, lesson } = await setup();
+    const a = await lesson(c1.id, 'A');
+    const b = await lesson(c1.id, 'B');
+    await academics.reorderLessons(ownerId, { chapterId: c1.id, orderedIds: [b.id, a.id] });
+    const rows = await sql<{ title: string }[]>`
+      select title from public.lessons where chapter_id = ${c1.id} order by order_index`;
+    expect(rows.map((r) => r.title)).toEqual(['B', 'A']);
+    await expectAppError(
+      academics.reorderLessons(ownerId, { chapterId: c1.id, orderedIds: [a.id] }),
+      'CONFLICT',
+      'STALE_ORDER',
+    );
+  });
+});

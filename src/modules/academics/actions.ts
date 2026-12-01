@@ -12,6 +12,9 @@ import {
   deletionImpactSchema,
   idSchema,
   reorderChaptersSchema,
+  reorderLessonsSchema,
+  setLessonReadSchema,
+  upsertLessonSchema,
   updateAcademicYearSchema,
   updateChapterSchema,
   updateSemesterSchema,
@@ -84,6 +87,16 @@ const _deleteChapter = mutation('deleteChapter', idSchema, (i, u) =>
 const _reorderChapters = mutation('reorderChapters', reorderChaptersSchema, (i, u) =>
   service.reorderChapters(u, i),
 );
+const _upsertLesson = mutation('upsertLesson', upsertLessonSchema, (i, u) =>
+  service.upsertLesson(u, i),
+);
+const _setLessonRead = mutation('setLessonRead', setLessonReadSchema, (i, u) =>
+  service.setLessonRead(u, i.id, i.isRead),
+);
+const _deleteLesson = mutation('deleteLesson', idSchema, (i, u) => service.deleteLesson(u, i.id));
+const _reorderLessons = mutation('reorderLessons', reorderLessonsSchema, (i, u) =>
+  service.reorderLessons(u, i),
+);
 const _getDeletionImpact = ownerAction(
   { module: MODULE, action: 'getDeletionImpact' },
   deletionImpactSchema,
@@ -135,6 +148,18 @@ export async function deleteChapter(input: unknown) {
 }
 export async function reorderChapters(input: unknown) {
   return _reorderChapters(input);
+}
+export async function upsertLesson(input: unknown) {
+  return _upsertLesson(input);
+}
+export async function setLessonRead(input: unknown) {
+  return _setLessonRead(input);
+}
+export async function deleteLesson(input: unknown) {
+  return _deleteLesson(input);
+}
+export async function reorderLessons(input: unknown) {
+  return _reorderLessons(input);
 }
 /** Lecture déclenchée à l'ouverture de la modale de suppression (SCR-ACAD-07). */
 export async function getDeletionImpact(input: unknown) {
