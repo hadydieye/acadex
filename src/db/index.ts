@@ -14,7 +14,15 @@ type Db = ReturnType<typeof drizzle<typeof schema>>;
 const globalForDb = globalThis as unknown as { acadexDb?: Db };
 
 function createDb(): Db {
-  const client = postgres(getServerEnv().DATABASE_URL, { prepare: false, max: 5 });
+  const client = postgres(getServerEnv().DATABASE_URL, {
+    prepare: false,
+    max: 5,
+    // Le pooler ferme les connexions inactives sans que le client le voie : une connexion morte
+    // réutilisée bloquait la requête jusqu'au délai TCP (~130 s). On ferme avant lui.
+    idle_timeout: 20,
+    max_lifetime: 60 * 5,
+    connect_timeout: 10,
+  });
   return drizzle(client, { schema, casing: 'snake_case' });
 }
 
