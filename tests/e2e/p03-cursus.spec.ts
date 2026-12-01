@@ -93,6 +93,14 @@ test('E2E-02 — matière → chapitres ordonnés → leçons → note Tiptap en
   await expect(page.getByRole('button', { name: 'Marquer non lue' })).toHaveCount(1);
   await expect(page.getByText('1/2', { exact: true })).toBeVisible();
 
+  // TC-PROG-009 : l'auto-évaluation est enregistrée sans lever le plafond de 40 %.
+  await page.getByRole('radio', { name: 'Je sais refaire seul' }).click();
+  await expect(page.getByRole('radio', { name: 'Je sais refaire seul' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await expect(page.getByText('40 %', { exact: true })).toBeVisible();
+
   // TC-ACAD-016 : la matière affiche « 1/2 leçons lues » pour C1.
   await page.getByRole('link', { name: SUBJECT }).click();
   await expect(page.getByText(/1\/2 leçons lues/)).toBeVisible();

@@ -265,3 +265,21 @@ describe('agrégations (M06 §4.5)', () => {
     expect(semesterMastery([{ mastery: null, credits: 3 }])).toBeNull();
   });
 });
+
+describe('schémas progress', () => {
+  it('BR-086 — auto-évaluation : seulement 0, 25, 50, 75, 100', async () => {
+    const { updateSelfRatingSchema, SELF_RATING_LEVELS } = await import('./schema');
+    const chapterId = '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    expect(updateSelfRatingSchema.safeParse({ chapterId, selfRatingPct: 75 }).success).toBe(true);
+    expect(updateSelfRatingSchema.safeParse({ chapterId, selfRatingPct: 80 }).success).toBe(false);
+    expect(SELF_RATING_LEVELS.find((l) => l.value === 75)?.label).toBe('Je sais refaire seul');
+  });
+
+  it('forçage : null autorisé (retrait), valeur inconnue refusée', async () => {
+    const { setChapterStatusSchema } = await import('./schema');
+    const chapterId = '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d';
+    expect(setChapterStatusSchema.safeParse({ chapterId, status: null }).success).toBe(true);
+    expect(setChapterStatusSchema.safeParse({ chapterId, status: 'read' }).success).toBe(true);
+    expect(setChapterStatusSchema.safeParse({ chapterId, status: 'done' }).success).toBe(false);
+  });
+});

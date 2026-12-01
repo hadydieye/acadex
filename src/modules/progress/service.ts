@@ -12,7 +12,7 @@ import {
   studySessions,
 } from '@/db/schema';
 import { systemClock, type Clock } from '@/lib/clock';
-import { NotFoundError } from '@/lib/errors';
+import { ForbiddenError, NotFoundError, ValidationError } from '@/lib/errors';
 import { averageOrNull, computeMastery, SUCCESSFUL_ATTEMPT_PCT } from './mastery';
 import { deriveChapterStatus, type ChapterStatus } from './status';
 
@@ -213,4 +213,58 @@ export async function recordChapterStudy(
     .set({ lastStudiedAt: now })
     .where(and(eq(progressRecords.chapterId, chapterId), eq(progressRecords.userId, userId)));
   return recomputeChapterProgress(userId, chapterId, { db, clock: opts.clock ?? systemClock });
+}
+
+/** Auto-évaluation (FR-PROG-004) : ne lève jamais le plafond de lecture (BR-086). */
+export async function updateSelfRating(
+  userId: string,
+  chapterId: string,
+  selfRatingPct: number,
+  opts: { clock?: Clock } = {},
+): Promise<RecomputeResult> {
+  const db = getDb();
+  const [chapter] = await db
+    .select({ id: chapters.id })
+    .from(chapters)
+    .where(and(eq(chapters.id, chapterId), eq(chapters.userId, userId)))
+    .limit(1);
+  if (!chapter) throw new NotFoundError();
+  await initChapterProgress(db, userId, chapterId);
+  await db
+    .update(progressRecords)
+    .set({ selfRatingPct })
+    .where(and(eq(progressRecords.chapterId, chapterId), eq(progressRecords.userId, userId)));
+  return recomputeChapterProgress(userId, chapterId, { db, ...opts });
+}
+
+/**
+ * Forçage manuel « En cours », « Lu » ou « À réviser » ; `null` le retire (FR-PROG-005).
+ * « Maîtrisé » ne se déclare pas : il se prouve par une tentative réussie (BR-083).
+ */
+export async function setChapterStatus(
+  userId: string,
+  chapterId: string,
+  status: ChapterStatus | null,
+  opts: { clock?: Clock } = {},
+): Promise<RecomputeResult> {
+  if (status === 'mastered') {
+    throw new ForbiddenError(
+      'La maîtrise se prouve par un exercice ou un quiz réussi.',
+      'FORBIDDEN_STATUS',
+    );
+  }
+  if (status === 'not_started') {
+    throw new ValidationError('Cet état ne peut pas être forcé.', {
+      status: ['Choisissez En cours, Lu ou À réviser.'],
+    });
+  }
+  const db = getDb();
+  const now = (opts.clock ?? systemClock).now();
+  const updated = await db
+    .update(chapters)
+    .set({ statusOverride: status, statusOverrideAt: status ? now : null })
+    .where(and(eq(chapters.id, chapterId), eq(chapters.userId, userId)))
+    .returning({ id: chapters.id });
+  if (updated.length === 0) throw new NotFoundError();
+  return recomputeChapterProgress(userId, chapterId, { db, ...opts });
 }

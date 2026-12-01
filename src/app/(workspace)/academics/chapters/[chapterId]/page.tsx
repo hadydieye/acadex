@@ -14,6 +14,7 @@ import { LessonFormDialog } from '@/modules/academics/components/lesson-form-dia
 import { LessonList } from '@/modules/academics/components/lesson-list';
 import { NotesPanel } from '@/modules/academics/components/notes-panel';
 import { READING_CAP_PCT } from '@/modules/progress';
+import { ChapterProgressPanel } from '@/modules/progress/components/chapter-progress-panel';
 
 export const metadata: Metadata = { title: 'Chapitre' };
 
@@ -97,6 +98,11 @@ export default async function ChapterPage({ params }: { params: Promise<{ chapte
             suffit pas à prouver la maîtrise.
           </Alert>
         ) : null}
+        <ChapterProgressPanel
+          chapterId={chapter.id}
+          selfRatingPct={chapter.selfRatingPct}
+          statusOverride={chapter.statusOverride}
+        />
       </Card>
 
       <h2 className="mb-3 text-lg font-semibold">Leçons</h2>

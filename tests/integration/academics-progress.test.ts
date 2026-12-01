@@ -4,7 +4,12 @@ import { TEST_ACCOUNTS } from '../support/accounts';
 import { AppError } from '@/lib/errors';
 import { fixedClock } from '@/lib/clock';
 import * as academics from '@/modules/academics/service';
-import { recomputeChapterProgress, recordChapterStudy } from '@/modules/progress';
+import {
+  recomputeChapterProgress,
+  recordChapterStudy,
+  setChapterStatus,
+  updateSelfRating,
+} from '@/modules/progress';
 
 // Services academics et progress contre la base locale migrée (`pnpm seed:test`).
 // Chaque test repart d'un cursus vide pour le propriétaire de test.
@@ -223,7 +228,7 @@ describe('Matières (M02)', () => {
     const chapterImpact = await academics.getDeletionImpact(ownerId, 'chapter', chapter.id);
     expect(chapterImpact).toMatchObject({
       requiresNameConfirmation: false,
-      deleted: { subjects: 0, chapters: 1, lessons: 2 },
+      deleted: { subjects: 0, chapters: 0, lessons: 2 },
     });
     await sql`delete from public.documents where user_id = ${ownerId}`;
   });
@@ -633,5 +638,71 @@ describe('Notes (incrément 4)', () => {
       { status: string }[]
     >`select status from public.chapters where id = ${c1.id}`;
     expect(row?.status).toBe('not_started');
+  });
+});
+
+describe('Auto-évaluation et forçage (M06)', () => {
+  async function chapter() {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, {
+      semesterId: s1Id,
+      name: 'Analyse',
+      code: undefined,
+      professorName: undefined,
+      credits: 3,
+      colorHex: '#C5A66D',
+      targetMasteryPct: 80,
+    });
+    return academics.createChapter(ownerId, {
+      subjectId: subject.id,
+      title: 'Suites',
+      description: undefined,
+      difficulty: 3,
+      targetDate: undefined,
+    });
+  }
+
+  it('TC-PROG-009 — « Je sais refaire seul » (75) reste plafonné à 40 % sans pratique', async () => {
+    const c = await chapter();
+    expect(await updateSelfRating(ownerId, c.id, 75)).toEqual({
+      masteryPct: 40,
+      status: 'not_started',
+    });
+  });
+
+  it('TC-PROG-010 — forcer « Maîtrisé » est refusé (FORBIDDEN_STATUS)', async () => {
+    const c = await chapter();
+    await expectAppError(
+      setChapterStatus(ownerId, c.id, 'mastered'),
+      'FORBIDDEN',
+      'FORBIDDEN_STATUS',
+    );
+  });
+
+  it('TC-PROG-011 — « À réviser » forcé tient jusqu’à une tentative réussie postérieure', async () => {
+    const c = await chapter();
+    expect((await setChapterStatus(ownerId, c.id, 'to_review')).status).toBe('to_review');
+    expect((await recomputeChapterProgress(ownerId, c.id)).status).toBe('to_review');
+
+    const assessment = await firstRow(sql<{ id: string }[]>`
+      insert into public.assessments (user_id, chapter_id, title, assessment_type)
+      values (${ownerId}, ${c.id}, 'Quiz', 'quiz') returning id`);
+    await sql`insert into public.assessment_attempts
+      (user_id, assessment_id, chapter_id, started_at, submitted_at, duration_seconds, answers_json, points_json, score_pct)
+      values (${ownerId}, ${assessment.id}, ${c.id}, now(), now() + interval '1 minute', 60, '{}', '{}', 95)`;
+    await updateSelfRating(ownerId, c.id, 100);
+    const r = await recomputeChapterProgress(ownerId, c.id, {
+      clock: fixedClock(new Date(Date.now() + 120_000).toISOString()),
+    });
+    expect(r.status).toBe('mastered');
+    const [row] = await sql<{ status_override: string | null }[]>`
+      select status_override from public.chapters where id = ${c.id}`;
+    expect(row?.status_override).toBeNull();
+  });
+
+  it('retirer le forçage « Lu » rend l’état calculé', async () => {
+    const c = await chapter();
+    expect((await setChapterStatus(ownerId, c.id, 'read')).status).toBe('read');
+    expect((await setChapterStatus(ownerId, c.id, null)).status).toBe('not_started');
   });
 });

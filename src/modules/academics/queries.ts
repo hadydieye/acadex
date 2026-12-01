@@ -294,6 +294,8 @@ export type ChapterDetail = {
   statusTone: (typeof CHAPTER_STATUS_META)[ChapterStatus]['tone'];
   masteryPct: number;
   hasPracticalValidation: boolean;
+  selfRatingPct: number;
+  statusOverride: 'in_progress' | 'read' | 'to_review' | null;
   subject: { id: string; name: string; colorHex: string };
   semester: { startDate: string; endDate: string };
   /** Chapitres de la même matière : cibles possibles d'un déplacement de leçon (BR-013). */
@@ -317,6 +319,8 @@ export async function getChapterDetail(
       status: chapters.status,
       mastery: progressRecords.computedMasteryPct,
       practical: progressRecords.hasPracticalValidation,
+      selfRating: progressRecords.selfRatingPct,
+      statusOverride: chapters.statusOverride,
       subjectId: subjects.id,
       subjectName: subjects.name,
       colorHex: subjects.colorHex,
@@ -365,6 +369,8 @@ export async function getChapterDetail(
     statusTone: CHAPTER_STATUS_META[row.status].tone,
     masteryPct: Number(row.mastery ?? 0),
     hasPracticalValidation: row.practical ?? false,
+    selfRatingPct: row.selfRating ?? 0,
+    statusOverride: row.statusOverride,
     subject: { id: row.subjectId, name: row.subjectName, colorHex: row.colorHex },
     semester: { startDate: row.semesterStart, endDate: row.semesterEnd },
     siblings,

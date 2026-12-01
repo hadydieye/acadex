@@ -5,6 +5,7 @@ import { Sidebar } from '@/components/layout/sidebar';
 import { Topbar } from '@/components/layout/topbar';
 import { requireOwnerSession } from '@/db/context';
 import { AppError } from '@/lib/errors';
+import { getAcademicContext } from '@/modules/academics';
 import { getProfileSummary } from '@/modules/settings';
 
 /** Coquille protégée (SCR-NAV-01). Seconde vérification serveur après le middleware (ADR-014). */
@@ -16,11 +17,19 @@ export default async function WorkspaceLayout({ children }: { children: React.Re
     if (err instanceof AppError && err.code === 'FORBIDDEN') redirect('/acces-refuse');
     redirect('/login');
   }
-  const profile = await getProfileSummary(userId);
+  const [profile, academic] = await Promise.all([
+    getProfileSummary(userId),
+    getAcademicContext(userId),
+  ]);
+  // En-tête de la Sidebar : semestre courant (SPECIFICATIONS_UI_UX §2.1).
+  const semesterLabel =
+    academic.currentYear && academic.currentSemester
+      ? `${academic.currentSemester.name} · ${academic.currentYear.label}`
+      : undefined;
 
   return (
     <div className="flex min-h-dvh">
-      <Sidebar />
+      <Sidebar semesterLabel={semesterLabel} />
       <div className="flex min-w-0 flex-1 flex-col">
         <Topbar initials={profile?.initials ?? '?'} />
         <main

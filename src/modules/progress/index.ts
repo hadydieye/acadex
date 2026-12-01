@@ -12,6 +12,8 @@ export {
   initChapterProgress,
   recomputeChapterProgress,
   recordChapterStudy,
+  setChapterStatus,
+  updateSelfRating,
   type DbOrTx,
   type RecomputeResult,
 } from './service';
@@ -21,3 +23,4 @@ export {
   type ChapterStatus,
   type StatusOverride,
 } from './status';
+export { SELF_RATING_LEVELS } from './schema';
