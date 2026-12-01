@@ -116,3 +116,43 @@ describe('schémas Zod', () => {
     expect(createSubjectSchema.safeParse({ ...base, colorHex: '#000000' }).success).toBe(false);
   });
 });
+
+describe('incrément 2 — règles chapitres', () => {
+  it('isSameIdSet : même fratrie, sans doublon ni intrus', async () => {
+    const { isSameIdSet } = await import('./rules');
+    expect(isSameIdSet(['a', 'b', 'c'], ['c', 'a', 'b'])).toBe(true);
+    expect(isSameIdSet(['a', 'b', 'c'], ['a', 'a', 'b'])).toBe(false);
+    expect(isSameIdSet(['a', 'b'], ['a', 'b', 'x'])).toBe(false);
+    expect(isSameIdSet(['a', 'b'], ['a', 'x'])).toBe(false);
+  });
+
+  it('BR-022 — date hors semestre : avertissement non bloquant', async () => {
+    const { semesterDateWarning } = await import('./rules');
+    const s = { startDate: '2026-10-19', endDate: '2027-02-01' };
+    expect(semesterDateWarning(undefined, s)).toBeNull();
+    expect(semesterDateWarning('2026-12-01', s)).toBeNull();
+    expect(semesterDateWarning('2027-03-01', s)).toBe('OUTSIDE_SEMESTER');
+    expect(semesterDateWarning('2026-10-01', s)).toBe('OUTSIDE_SEMESTER');
+  });
+
+  it('chapitre : difficulté 1–5 par défaut 3, date vide ignorée', async () => {
+    const { createChapterSchema } = await import('./schema');
+    const r = createChapterSchema.parse({
+      subjectId: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      title: ' Suites numériques ',
+      description: '',
+      targetDate: '',
+    });
+    expect(r).toEqual({
+      subjectId: '6f1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d',
+      title: 'Suites numériques',
+      description: undefined,
+      difficulty: 3,
+      targetDate: undefined,
+    });
+    expect(
+      createChapterSchema.safeParse({ subjectId: r.subjectId, title: 'X', difficulty: 6 }).error
+        ?.issues.length,
+    ).toBe(2);
+  });
+});

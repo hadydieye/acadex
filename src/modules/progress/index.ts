@@ -15,4 +15,9 @@ export {
   type DbOrTx,
   type RecomputeResult,
 } from './service';
-export { deriveChapterStatus, type ChapterStatus, type StatusOverride } from './status';
+export {
+  CHAPTER_STATUS_META,
+  deriveChapterStatus,
+  type ChapterStatus,
+  type StatusOverride,
+} from './status';

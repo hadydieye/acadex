@@ -69,11 +69,14 @@ export function DeleteEntityDialog({
   id,
   trigger,
   onDelete,
+  redirectTo,
 }: {
   entity: DeletionEntity;
   id: string;
   trigger: ReactNode;
   onDelete: (confirmationName: string) => Promise<ActionResult<unknown>>;
+  /** Page à ouvrir après suppression quand la page courante n'existe plus. */
+  redirectTo?: string;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -108,7 +111,8 @@ export function DeleteEntityDialog({
       }
       toast.success('Suppression effectuée.');
       setOpen(false);
-      router.refresh();
+      if (redirectTo) router.replace(redirectTo);
+      else router.refresh();
     });
   }
 

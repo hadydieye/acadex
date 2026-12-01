@@ -77,3 +77,24 @@ export function suggestYearLabel(today: string): string {
   const start = m >= 8 ? y : y - 1;
   return `${start}-${start + 1}`;
 }
+
+/**
+ * Un réordonnancement doit contenir exactement la fratrie actuelle, sans doublon (BR-017,
+ * `reorderChapters` / `reorderLessons`).
+ */
+export function isSameIdSet(current: readonly string[], ordered: readonly string[]): boolean {
+  if (current.length !== ordered.length) return false;
+  const set = new Set(ordered);
+  return set.size === ordered.length && current.every((id) => set.has(id));
+}
+
+export type DateWarning = 'OUTSIDE_SEMESTER';
+
+/** Date cible ou date de leçon hors des bornes du semestre : avertissement non bloquant (BR-022). */
+export function semesterDateWarning(
+  date: string | null | undefined,
+  semester: { startDate: string; endDate: string },
+): DateWarning | null {
+  if (!date) return null;
+  return date < semester.startDate || date > semester.endDate ? 'OUTSIDE_SEMESTER' : null;
+}

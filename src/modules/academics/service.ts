@@ -1,16 +1,29 @@
 import 'server-only';
-import { and, eq, ne, sql } from 'drizzle-orm';
+import { and, asc, eq, max, ne, sql } from 'drizzle-orm';
 import { getDb, type Db } from '@/db';
-import { academicYears, semesters, subjects } from '@/db/schema';
+import { academicYears, chapters, semesters, subjects } from '@/db/schema';
 import { isUniqueViolation } from '@/lib/db-errors';
 import { ConflictError, NotFoundError, UnprocessableError, ValidationError } from '@/lib/errors';
-import { confirmationMatches, isWithin, MAX_YEAR_MONTHS, periodIssue } from './rules';
+import { initChapterProgress } from '@/modules/progress';
+import {
+  confirmationMatches,
+  isSameIdSet,
+  isWithin,
+  MAX_YEAR_MONTHS,
+  periodIssue,
+  semesterDateWarning,
+  type DateWarning,
+} from './rules';
 import {
   PERIOD_MESSAGES,
   type createAcademicYearSchema,
   type createSemesterSchema,
+  type createChapterSchema,
   type createSubjectSchema,
   type DeletionEntity,
+  type reorderChaptersSchema,
+  type updateChapterSchema,
+  type updateSubjectSchema,
   type updateAcademicYearSchema,
   type updateSemesterSchema,
 } from './schema';
@@ -26,6 +39,7 @@ const DUPLICATE = {
   year: 'Une année portant ce libellé existe déjà.',
   semester: 'Un semestre portant ce nom existe déjà dans cette année.',
   subject: 'Une matière portant ce nom existe déjà dans ce semestre.',
+  chapter: 'Un chapitre portant ce titre existe déjà dans cette matière.',
 } as const;
 
 function periodError(issue: NonNullable<ReturnType<typeof periodIssue>>): ValidationError {
@@ -292,6 +306,185 @@ export async function createSubject(userId: string, input: z.output<typeof creat
     DUPLICATE.subject,
   );
   return { id: subject!.id };
+}
+
+async function findSubject(db: Db | Tx, userId: string, id: string) {
+  const [subject] = await db
+    .select()
+    .from(subjects)
+    .where(and(eq(subjects.id, id), eq(subjects.userId, userId)))
+    .limit(1);
+  if (!subject) throw new NotFoundError();
+  return subject;
+}
+
+export async function updateSubject(userId: string, input: z.output<typeof updateSubjectSchema>) {
+  const db = getDb();
+  const subject = await findSubject(db, userId, input.id);
+  await rethrowDuplicate(
+    db
+      .update(subjects)
+      .set({
+        name: input.name ?? subject.name,
+        code: input.code ?? null,
+        professorName: input.professorName ?? null,
+        credits: input.credits === undefined ? subject.credits : String(input.credits),
+        colorHex: input.colorHex ?? subject.colorHex,
+        targetMasteryPct: input.targetMasteryPct ?? subject.targetMasteryPct,
+      })
+      .where(and(eq(subjects.id, subject.id), eq(subjects.userId, userId))),
+    'subjects_name_unique_idx',
+    DUPLICATE.subject,
+  );
+  return { id: subject.id };
+}
+
+/** Cascade de DATABASE_SCHEMA §4 ; les documents sont détachés par `SET NULL` (BR-019). */
+export async function deleteSubject(userId: string, id: string, confirmationName: string) {
+  const db = getDb();
+  const subject = await findSubject(db, userId, id);
+  if (!confirmationMatches(subject.name, confirmationName)) {
+    throw new ValidationError('Saisissez le nom exact pour confirmer.', {
+      confirmationName: ['Le nom saisi ne correspond pas.'],
+    });
+  }
+  await db.delete(subjects).where(and(eq(subjects.id, id), eq(subjects.userId, userId)));
+  return { id, semesterId: subject.semesterId };
+}
+
+// --- Chapitres ---
+
+async function findChapter(db: Db | Tx, userId: string, id: string) {
+  const [chapter] = await db
+    .select()
+    .from(chapters)
+    .where(and(eq(chapters.id, id), eq(chapters.userId, userId)))
+    .limit(1);
+  if (!chapter) throw new NotFoundError();
+  return chapter;
+}
+
+async function semesterOfSubject(db: Db | Tx, userId: string, subjectId: string) {
+  const [row] = await db
+    .select({ startDate: semesters.startDate, endDate: semesters.endDate })
+    .from(subjects)
+    .innerJoin(semesters, eq(semesters.id, subjects.semesterId))
+    .where(and(eq(subjects.id, subjectId), eq(subjects.userId, userId)))
+    .limit(1);
+  if (!row) throw new NotFoundError();
+  return row;
+}
+
+/** Réécrit `order_index` 1..n dans l'ordre donné (BR-017). */
+async function writeChapterOrder(tx: Tx, userId: string, orderedIds: readonly string[]) {
+  for (const [i, id] of orderedIds.entries()) {
+    await tx
+      .update(chapters)
+      .set({ orderIndex: i + 1 })
+      .where(and(eq(chapters.id, id), eq(chapters.userId, userId)));
+  }
+}
+
+async function siblingChapterIds(db: Db | Tx, userId: string, subjectId: string) {
+  const rows = await db
+    .select({ id: chapters.id })
+    .from(chapters)
+    .where(and(eq(chapters.subjectId, subjectId), eq(chapters.userId, userId)))
+    .orderBy(asc(chapters.orderIndex), asc(chapters.createdAt));
+  return rows.map((r) => r.id);
+}
+
+export type ChapterResult = { id: string; warnings: DateWarning[] };
+
+/** Crée le chapitre en fin de liste et initialise sa progression à 0 % (FR-ACAD-005). */
+export async function createChapter(
+  userId: string,
+  input: z.output<typeof createChapterSchema>,
+): Promise<ChapterResult> {
+  const db = getDb();
+  const semester = await semesterOfSubject(db, userId, input.subjectId);
+  const id = await rethrowDuplicate(
+    db.transaction(async (tx) => {
+      const [last] = await tx
+        .select({ max: max(chapters.orderIndex) })
+        .from(chapters)
+        .where(and(eq(chapters.subjectId, input.subjectId), eq(chapters.userId, userId)));
+      const [chapter] = await tx
+        .insert(chapters)
+        .values({
+          userId,
+          subjectId: input.subjectId,
+          title: input.title,
+          description: input.description ?? null,
+          difficulty: input.difficulty,
+          targetDate: input.targetDate ?? null,
+          orderIndex: (last?.max ?? 0) + 1,
+        })
+        .returning({ id: chapters.id });
+      await initChapterProgress(tx, userId, chapter!.id);
+      return chapter!.id;
+    }),
+    'chapters_title_unique_idx',
+    DUPLICATE.chapter,
+  );
+  const warning = semesterDateWarning(input.targetDate, semester);
+  return { id, warnings: warning ? [warning] : [] };
+}
+
+/** Remplace les champs modifiables (formulaire complet) ; champ vide = effacé. */
+export async function updateChapter(
+  userId: string,
+  input: z.output<typeof updateChapterSchema>,
+): Promise<ChapterResult> {
+  const db = getDb();
+  const chapter = await findChapter(db, userId, input.id);
+  const semester = await semesterOfSubject(db, userId, chapter.subjectId);
+  await rethrowDuplicate(
+    db
+      .update(chapters)
+      .set({
+        title: input.title,
+        description: input.description ?? null,
+        difficulty: input.difficulty,
+        targetDate: input.targetDate ?? null,
+      })
+      .where(and(eq(chapters.id, chapter.id), eq(chapters.userId, userId))),
+    'chapters_title_unique_idx',
+    DUPLICATE.chapter,
+  );
+  const warning = semesterDateWarning(input.targetDate, semester);
+  return { id: chapter.id, warnings: warning ? [warning] : [] };
+}
+
+/** Supprime le chapitre (cascade, documents détachés) et garde la fratrie contiguë. */
+export async function deleteChapter(userId: string, id: string) {
+  const db = getDb();
+  const chapter = await findChapter(db, userId, id);
+  await db.transaction(async (tx) => {
+    await tx.delete(chapters).where(and(eq(chapters.id, id), eq(chapters.userId, userId)));
+    await writeChapterOrder(tx, userId, await siblingChapterIds(tx, userId, chapter.subjectId));
+  });
+  return { id, subjectId: chapter.subjectId };
+}
+
+/** `reorderChapters` : la liste doit contenir exactement les chapitres de la matière (BR-017). */
+export async function reorderChapters(
+  userId: string,
+  input: z.output<typeof reorderChaptersSchema>,
+) {
+  const db = getDb();
+  await findSubject(db, userId, input.subjectId);
+  await db.transaction(async (tx) => {
+    const current = await siblingChapterIds(tx, userId, input.subjectId);
+    if (!isSameIdSet(current, input.orderedIds)) {
+      throw new ConflictError(
+        'La liste des chapitres a changé entre-temps. Rechargez la page.',
+        'STALE_ORDER',
+      );
+    }
+    await writeChapterOrder(tx, userId, input.orderedIds);
+  });
+  return { subjectId: input.subjectId };
 }
 
 // --- Impact de suppression (BR-018, M02 §6) ---

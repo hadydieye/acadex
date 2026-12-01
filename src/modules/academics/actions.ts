@@ -6,12 +6,16 @@ import { ownerAction } from '@/lib/action';
 import {
   createAcademicYearSchema,
   createSemesterSchema,
+  createChapterSchema,
   createSubjectSchema,
   deleteWithConfirmationSchema,
   deletionImpactSchema,
   idSchema,
+  reorderChaptersSchema,
   updateAcademicYearSchema,
+  updateChapterSchema,
   updateSemesterSchema,
+  updateSubjectSchema,
 } from './schema';
 import * as service from './service';
 
@@ -62,6 +66,24 @@ const _deleteSemester = mutation('deleteSemester', deleteWithConfirmationSchema,
 const _createSubject = mutation('createSubject', createSubjectSchema, (i, u) =>
   service.createSubject(u, i),
 );
+const _updateSubject = mutation('updateSubject', updateSubjectSchema, (i, u) =>
+  service.updateSubject(u, i),
+);
+const _deleteSubject = mutation('deleteSubject', deleteWithConfirmationSchema, (i, u) =>
+  service.deleteSubject(u, i.id, i.confirmationName),
+);
+const _createChapter = mutation('createChapter', createChapterSchema, (i, u) =>
+  service.createChapter(u, i),
+);
+const _updateChapter = mutation('updateChapter', updateChapterSchema, (i, u) =>
+  service.updateChapter(u, i),
+);
+const _deleteChapter = mutation('deleteChapter', idSchema, (i, u) =>
+  service.deleteChapter(u, i.id),
+);
+const _reorderChapters = mutation('reorderChapters', reorderChaptersSchema, (i, u) =>
+  service.reorderChapters(u, i),
+);
 const _getDeletionImpact = ownerAction(
   { module: MODULE, action: 'getDeletionImpact' },
   deletionImpactSchema,
@@ -95,6 +117,24 @@ export async function deleteSemester(input: unknown) {
 }
 export async function createSubject(input: unknown) {
   return _createSubject(input);
+}
+export async function updateSubject(input: unknown) {
+  return _updateSubject(input);
+}
+export async function deleteSubject(input: unknown) {
+  return _deleteSubject(input);
+}
+export async function createChapter(input: unknown) {
+  return _createChapter(input);
+}
+export async function updateChapter(input: unknown) {
+  return _updateChapter(input);
+}
+export async function deleteChapter(input: unknown) {
+  return _deleteChapter(input);
+}
+export async function reorderChapters(input: unknown) {
+  return _reorderChapters(input);
 }
 /** Lecture déclenchée à l'ouverture de la modale de suppression (SCR-ACAD-07). */
 export async function getDeletionImpact(input: unknown) {

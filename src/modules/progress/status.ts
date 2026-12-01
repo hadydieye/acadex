@@ -91,3 +91,15 @@ export function deriveChapterStatus(input: StatusInput): StatusResult {
   // 5–6.
   return { status: input.hasActivity ? 'in_progress' : 'not_started', override, overrideAt };
 }
+
+/** Libellés et tons sémantiques des états (M06 §3) : la couleur n'est jamais seule. */
+export const CHAPTER_STATUS_META: Record<
+  ChapterStatus,
+  { label: string; tone: 'neutral' | 'info' | 'primary' | 'warning' | 'success' }
+> = {
+  not_started: { label: 'Non commencé', tone: 'neutral' },
+  in_progress: { label: 'En cours', tone: 'info' },
+  read: { label: 'Lu', tone: 'primary' },
+  to_review: { label: 'À réviser', tone: 'warning' },
+  mastered: { label: 'Maîtrisé', tone: 'success' },
+};

@@ -144,3 +144,59 @@ export const DELETION_ENTITIES = [
 export type DeletionEntity = (typeof DELETION_ENTITIES)[number];
 
 export const deletionImpactSchema = z.object({ entity: z.enum(DELETION_ENTITIES), id: uuid });
+
+const optionalText = (max: number, message: string) =>
+  z
+    .string()
+    .trim()
+    .max(max, message)
+    .optional()
+    .transform((v) => (v ? v : undefined));
+
+/** Date facultative : chaîne vide = absente ; `null` en modification = effacer. */
+const optionalDate = z
+  .union([isoDate, z.literal('')])
+  .optional()
+  .transform((v) => (v ? v : undefined));
+
+export const updateSubjectSchema = z.object({
+  id: uuid,
+  code: subjectFields.code,
+  name: subjectFields.name.optional(),
+  professorName: subjectFields.professorName,
+  credits: subjectFields.credits.optional(),
+  colorHex: subjectFields.colorHex.optional(),
+  targetMasteryPct: subjectFields.targetMasteryPct.optional(),
+});
+export type UpdateSubjectInput = z.input<typeof updateSubjectSchema>;
+
+// --- Chapitres (FR-ACAD-005, -006) ---
+const chapterTitle = z
+  .string()
+  .trim()
+  .min(2, 'Le titre compte au moins 2 caractères.')
+  .max(200, 'Le titre compte au plus 200 caractères.');
+const difficulty = z.coerce.number().int().min(1, 'Entre 1 et 5.').max(5, 'Entre 1 et 5.');
+
+export const createChapterSchema = z.object({
+  subjectId: uuid,
+  title: chapterTitle,
+  description: optionalText(2000, 'La description compte au plus 2 000 caractères.'),
+  difficulty: difficulty.default(3),
+  targetDate: optionalDate,
+});
+export type CreateChapterInput = z.input<typeof createChapterSchema>;
+
+export const updateChapterSchema = z.object({
+  id: uuid,
+  title: chapterTitle,
+  description: optionalText(2000, 'La description compte au plus 2 000 caractères.'),
+  difficulty,
+  targetDate: optionalDate,
+});
+export type UpdateChapterInput = z.input<typeof updateChapterSchema>;
+
+export const reorderChaptersSchema = z.object({
+  subjectId: uuid,
+  orderedIds: z.array(uuid).min(1),
+});

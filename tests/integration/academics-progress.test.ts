@@ -291,3 +291,115 @@ describe('Noyau progress (M06)', () => {
     await expectAppError(recomputeChapterProgress(intruderId, chapterId), 'NOT_FOUND');
   });
 });
+
+describe('Matières et chapitres (incrément 2)', () => {
+  const subjectInput = (semesterId: string, name: string) => ({
+    semesterId,
+    name,
+    code: undefined,
+    professorName: undefined,
+    credits: 3,
+    colorHex: '#C5A66D' as const,
+    targetMasteryPct: 80,
+  });
+  const chapterInput = (subjectId: string, title: string, targetDate?: string) => ({
+    subjectId,
+    title,
+    description: undefined,
+    difficulty: 3,
+    targetDate,
+  });
+  const order = (subjectId: string) =>
+    sql<{ title: string; order_index: number }[]>`
+      select title, order_index from public.chapters where subject_id = ${subjectId} order by order_index`;
+
+  it('TC-ACAD-006 — createChapter initialise progress_records à 0 % (Non commencé)', async () => {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, subjectInput(s1Id, 'Analyse'));
+    const chapter = await academics.createChapter(ownerId, chapterInput(subject.id, 'Suites'));
+    const [row] = await sql<{ status: string; mastery: string }[]>`
+      select c.status, p.computed_mastery_pct as mastery from public.chapters c
+      join public.progress_records p on p.chapter_id = c.id where c.id = ${chapter.id}`;
+    expect(row).toEqual({ status: 'not_started', mastery: '0.00' });
+  });
+
+  it('BR-022 — date cible hors semestre : créé avec un avertissement', async () => {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, subjectInput(s1Id, 'Analyse'));
+    const r = await academics.createChapter(
+      ownerId,
+      chapterInput(subject.id, 'Séries', '2027-06-01'),
+    );
+    expect(r.warnings).toEqual(['OUTSIDE_SEMESTER']);
+  });
+
+  it('TC-ACAD-007 — C3 en tête : ordre persistant C3, C1, C2 (1, 2, 3)', async () => {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, subjectInput(s1Id, 'Analyse'));
+    const c1 = await academics.createChapter(ownerId, chapterInput(subject.id, 'C1'));
+    const c2 = await academics.createChapter(ownerId, chapterInput(subject.id, 'C2'));
+    const c3 = await academics.createChapter(ownerId, chapterInput(subject.id, 'C3'));
+    await academics.reorderChapters(ownerId, {
+      subjectId: subject.id,
+      orderedIds: [c3.id, c1.id, c2.id],
+    });
+    expect(await order(subject.id)).toEqual([
+      { title: 'C3', order_index: 1 },
+      { title: 'C1', order_index: 2 },
+      { title: 'C2', order_index: 3 },
+    ]);
+    await expectAppError(
+      academics.reorderChapters(ownerId, { subjectId: subject.id, orderedIds: [c1.id, c2.id] }),
+      'CONFLICT',
+      'STALE_ORDER',
+    );
+  });
+
+  it('BR-017 — supprimer un chapitre garde la fratrie contiguë', async () => {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, subjectInput(s1Id, 'Analyse'));
+    await academics.createChapter(ownerId, chapterInput(subject.id, 'C1'));
+    const c2 = await academics.createChapter(ownerId, chapterInput(subject.id, 'C2'));
+    await academics.createChapter(ownerId, chapterInput(subject.id, 'C3'));
+    await academics.deleteChapter(ownerId, c2.id);
+    expect(await order(subject.id)).toEqual([
+      { title: 'C1', order_index: 1 },
+      { title: 'C3', order_index: 2 },
+    ]);
+  });
+
+  it('BR-016 — titre de chapitre en double dans la matière refusé', async () => {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, subjectInput(s1Id, 'Analyse'));
+    await academics.createChapter(ownerId, chapterInput(subject.id, 'Intégrales'));
+    await expectAppError(
+      academics.createChapter(ownerId, chapterInput(subject.id, 'integrales')),
+      'CONFLICT',
+      'DUPLICATE_NAME',
+    );
+  });
+
+  it('TC-ACAD-014 — supprimer la matière supprime ses chapitres et détache ses documents', async () => {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, subjectInput(s1Id, 'Probabilités'));
+    const chapter = await academics.createChapter(ownerId, chapterInput(subject.id, 'Lois'));
+    const doc = await firstRow(sql<{ id: string }[]>`
+      insert into public.documents (user_id, subject_id, chapter_id, title, original_filename, storage_path, mime_type, file_size_bytes)
+      values (${ownerId}, ${subject.id}, ${chapter.id}, 'Cours', 'Cours.pdf', ${`${ownerId}/test/${Date.now()}-s.pdf`}, 'application/pdf', 1000)
+      returning id`);
+
+    await expectAppError(
+      academics.deleteSubject(ownerId, subject.id, 'probabilités'),
+      'VALIDATION_ERROR',
+    );
+    await academics.deleteSubject(ownerId, subject.id, 'Probabilités');
+
+    const [chapters] = await sql<{ n: number }[]>`
+      select count(*)::int as n from public.chapters where id = ${chapter.id}`;
+    expect(chapters?.n).toBe(0);
+    const [document] = await sql<{ subject_id: string | null; chapter_id: string | null }[]>`
+      select subject_id, chapter_id from public.documents where id = ${doc.id}`;
+    expect(document).toEqual({ subject_id: null, chapter_id: null });
+    await sql`delete from public.documents where id = ${doc.id}`;
+  });
+});

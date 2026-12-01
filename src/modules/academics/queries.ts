@@ -2,7 +2,7 @@ import 'server-only';
 import { and, asc, count, desc, eq, sql } from 'drizzle-orm';
 import { getDb } from '@/db';
 import { academicYears, chapters, progressRecords, semesters, subjects } from '@/db/schema';
-import { subjectMastery } from '@/modules/progress';
+import { CHAPTER_STATUS_META, subjectMastery, type ChapterStatus } from '@/modules/progress';
 
 /** Lectures du module academics pour les React Server Components (API_SPECIFICATION §1). */
 
@@ -154,5 +154,114 @@ export async function getAcademicContext(userId: string): Promise<AcademicContex
     currentYear: currentYear ?? null,
     currentSemester: currentSemester ?? null,
     subjectsInCurrentSemester,
+  };
+}
+
+export type ChapterRow = {
+  id: string;
+  title: string;
+  description: string | null;
+  orderIndex: number;
+  difficulty: number;
+  targetDate: string | null;
+  status: ChapterStatus;
+  statusLabel: string;
+  statusTone: (typeof CHAPTER_STATUS_META)[ChapterStatus]['tone'];
+  masteryPct: number;
+  lessonsRead: number;
+  lessonsTotal: number;
+  documentsCount: number;
+};
+
+export type SubjectDetail = {
+  id: string;
+  name: string;
+  code: string | null;
+  professorName: string | null;
+  credits: number;
+  colorHex: string;
+  targetMasteryPct: number;
+  masteryPct: number | null;
+  semester: { id: string; name: string; startDate: string; endDate: string };
+  chapters: ChapterRow[];
+};
+
+/** SCR-ACAD-03 : en-tête de la matière et chapitres ordonnés avec statut et maîtrise. */
+export async function getSubjectDetail(
+  userId: string,
+  subjectId: string,
+): Promise<SubjectDetail | null> {
+  const db = getDb();
+  const [subject] = await db
+    .select({
+      id: subjects.id,
+      name: subjects.name,
+      code: subjects.code,
+      professorName: subjects.professorName,
+      credits: subjects.credits,
+      colorHex: subjects.colorHex,
+      targetMasteryPct: subjects.targetMasteryPct,
+      semesterId: semesters.id,
+      semesterName: semesters.name,
+      semesterStart: semesters.startDate,
+      semesterEnd: semesters.endDate,
+    })
+    .from(subjects)
+    .innerJoin(semesters, eq(semesters.id, subjects.semesterId))
+    .where(and(eq(subjects.id, subjectId), eq(subjects.userId, userId)))
+    .limit(1);
+  if (!subject) return null;
+
+  const rows = await db
+    .select({
+      id: chapters.id,
+      title: chapters.title,
+      description: chapters.description,
+      orderIndex: chapters.orderIndex,
+      difficulty: chapters.difficulty,
+      targetDate: chapters.targetDate,
+      status: chapters.status,
+      mastery: progressRecords.computedMasteryPct,
+      lessonsTotal:
+        sql<number>`(select count(*) from lessons l where l.chapter_id = ${chapters.id})`.mapWith(
+          Number,
+        ),
+      lessonsRead:
+        sql<number>`(select count(*) from lessons l where l.chapter_id = ${chapters.id} and l.is_read)`.mapWith(
+          Number,
+        ),
+      documentsCount:
+        sql<number>`(select count(*) from documents d where d.chapter_id = ${chapters.id})`.mapWith(
+          Number,
+        ),
+    })
+    .from(chapters)
+    .leftJoin(progressRecords, eq(progressRecords.chapterId, chapters.id))
+    .where(and(eq(chapters.subjectId, subjectId), eq(chapters.userId, userId)))
+    .orderBy(asc(chapters.orderIndex), asc(chapters.createdAt));
+
+  const chapterRows: ChapterRow[] = rows.map(({ mastery, ...r }) => ({
+    ...r,
+    masteryPct: Number(mastery ?? 0),
+    statusLabel: CHAPTER_STATUS_META[r.status].label,
+    statusTone: CHAPTER_STATUS_META[r.status].tone,
+  }));
+
+  return {
+    id: subject.id,
+    name: subject.name,
+    code: subject.code,
+    professorName: subject.professorName,
+    credits: Number(subject.credits),
+    colorHex: subject.colorHex,
+    targetMasteryPct: subject.targetMasteryPct,
+    masteryPct: subjectMastery(chapterRows.map((c) => c.masteryPct)),
+    semester: {
+      id: subject.semesterId,
+      name: subject.semesterName,
+      startDate: subject.semesterStart,
+      endDate: subject.semesterEnd,
+    },
+    chapters: chapterRows,
   };
 }
