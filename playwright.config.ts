@@ -3,6 +3,8 @@ import { defineConfig, devices } from '@playwright/test';
 // 3 tailles d'écran (CRITERES §3, NFR-COMP-002 à 004). La matrice complète des navigateurs
 // tourne sur develop/main ; ailleurs, Chromium seulement (ACADEX_E2E_FULL non défini).
 const full = process.env.ACADEX_E2E_FULL === '1';
+/** Scénarios qui modifient le cursus du propriétaire de test (exécution en série). */
+const CURSUS = /p03-cursus\.spec\.ts$/;
 const port = Number(process.env.PORT ?? 3000);
 
 const sizes = [
@@ -31,12 +33,23 @@ export default defineConfig({
     timezoneId: 'Africa/Conakry',
     trace: 'retain-on-failure',
   },
-  projects: browsers.flatMap(([browser, device]) =>
-    sizes.map((size) => ({
-      name: `${browser}-${size.name}`,
-      use: { ...device, viewport: size.viewport },
+  projects: [
+    ...browsers.flatMap(([browser, device]) =>
+      sizes.map((size) => ({
+        name: `${browser}-${size.name}`,
+        testIgnore: CURSUS,
+        use: { ...device, viewport: size.viewport },
+      })),
+    ),
+    // Le cursus du propriétaire de test est un état partagé (une seule année courante) : ces
+    // scénarios tournent un navigateur après l'autre, jamais en parallèle entre eux.
+    ...browsers.map(([browser, device], i) => ({
+      name: `${browser}-cursus`,
+      testMatch: CURSUS,
+      use: { ...device, viewport: sizes[0].viewport },
+      ...(i > 0 ? { dependencies: [`${browsers[i - 1]![0]}-cursus`] } : {}),
     })),
-  ),
+  ],
   webServer: {
     command: `pnpm start --port ${port}`,
     port,
