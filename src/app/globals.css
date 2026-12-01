@@ -1,0 +1,114 @@
+/*
+ * Obsidian Champagne — tokens de couleur (DESIGN_SYSTEM v1.1, ADR-021).
+ * Seul fichier autorisé à contenir des valeurs de couleur (NFR-UI-001).
+ * Thème sombre par défaut (BR-114) ; la classe `light` est posée par next-themes.
+ */
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root,
+  .dark {
+    --background: 0 0% 6.3%; /* #101010 */
+    --foreground: 40 30% 92.2%; /* #F1EDE5 */
+    --surface: 40 5.7% 10.4%; /* #1C1B19 */
+    --surface-elevated: 40 8.1% 14.5%; /* #282622 */
+    --card: 40 5.7% 10.4%; /* #1C1B19 */
+    --card-foreground: 40 30% 92.2%; /* #F1EDE5 */
+    --popover: 40 8.1% 14.5%; /* #282622 */
+    --popover-foreground: 40 30% 92.2%; /* #F1EDE5 */
+    --primary: 38.9 43.1% 60%; /* #C5A66D */
+    --primary-foreground: 0 0% 6.3%; /* #101010 */
+    --secondary: 37.5 28% 39.2%; /* #806B48 */
+    --secondary-foreground: 0 0% 100%; /* #FFFFFF */
+    --muted: 40 8.1% 14.5%; /* #282622 */
+    --muted-foreground: 37.9 9.5% 60.6%; /* #A49D91 */
+    --accent: 40 8.1% 14.5%; /* #282622 */
+    --accent-foreground: 40 30% 92.2%; /* #F1EDE5 */
+    --destructive: 3.6 51.3% 62.2%; /* #D0736D */
+    --destructive-foreground: 0 0% 6.3%; /* #101010 */
+    --success: 144.9 32.8% 46.1%; /* #4F9C6F */
+    --warning: 35.1 64.2% 52.9%; /* #D4943A */
+    --danger: 3.6 51.3% 62.2%; /* #D0736D */
+    --info: 206.7 40.4% 55.3%; /* #5F92BB */
+    --border: 38.2 10.9% 19.8%; /* #38342D */
+    --input: 40 8.7% 40.4%; /* #706A5E */
+    --ring: 38.9 43.1% 60%; /* #C5A66D */
+  }
+  .light {
+    --background: 42.9 30.4% 95.5%; /* #F7F5F0 */
+    --foreground: 40 9.1% 12.9%; /* #24221E */
+    --surface: 0 0% 100%; /* #FFFFFF */
+    --surface-elevated: 40 27.3% 91.4%; /* #EFEBE3 */
+    --card: 0 0% 100%; /* #FFFFFF */
+    --card-foreground: 40 9.1% 12.9%; /* #24221E */
+    --popover: 40 27.3% 91.4%; /* #EFEBE3 */
+    --popover-foreground: 40 9.1% 12.9%; /* #24221E */
+    --primary: 36.5 37.3% 36.3%; /* #7F643A */
+    --primary-foreground: 0 0% 100%; /* #FFFFFF */
+    --secondary: 36.9 36.5% 51.2%; /* #B08D55 */
+    --secondary-foreground: 40 9.1% 12.9%; /* #24221E */
+    --muted: 40 27.3% 91.4%; /* #EFEBE3 */
+    --muted-foreground: 37.5 7.7% 40.8%; /* #706A60 */
+    --accent: 40 27.3% 91.4%; /* #EFEBE3 */
+    --accent-foreground: 40 9.1% 12.9%; /* #24221E */
+    --destructive: 3.5 52.4% 45.3%; /* #B03E37 */
+    --destructive-foreground: 0 0% 100%; /* #FFFFFF */
+    --success: 146.7 44.4% 31.8%; /* #2D754D */
+    --warning: 34.9 72.1% 35.1%; /* #9A6419 */
+    --danger: 3.5 52.4% 45.3%; /* #B03E37 */
+    --info: 206.4 43.5% 41%; /* #3B6E96 */
+    --border: 40 25% 85.9%; /* #E4DED2 */
+    --input: 39 7.9% 50.2%; /* #8A8376 */
+    --ring: 36.5 37.3% 36.3%; /* #7F643A */
+  }
+
+  :root {
+    color-scheme: dark;
+  }
+  .light {
+    color-scheme: light;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-background font-sans text-foreground antialiased;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-heading tracking-heading;
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-ring ring-offset-2 ring-offset-background;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Halo Aurora : en-tête du Dashboard uniquement (DESIGN_SYSTEM §4.1). */
+  .aurora-halo {
+    background-image: radial-gradient(circle at 15% 0%, hsl(var(--primary) / 0.1), transparent 55%);
+  }
+}
