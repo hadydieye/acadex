@@ -68,7 +68,12 @@ test('NFR-SEC-009 — en-têtes de sécurité présents', async ({ request }) =>
   const h = res.headers();
   expect(h['x-frame-options']).toBe('DENY');
   expect(h['x-content-type-options']).toBe('nosniff');
-  expect(h['strict-transport-security']).toContain('max-age=63072000');
+  // HSTS uniquement en HTTPS (next.config.ts) : absent sur http://localhost.
+  if ((process.env.NEXT_PUBLIC_APP_URL ?? '').startsWith('https://')) {
+    expect(h['strict-transport-security']).toContain('max-age=63072000');
+  } else {
+    expect(h['strict-transport-security']).toBeUndefined();
+  }
   expect(h['content-security-policy']).toMatch(/script-src 'self' 'nonce-/);
   expect(h['content-security-policy']).not.toContain('unsafe-eval');
 });
