@@ -56,6 +56,13 @@ Décisions prises par le propriétaire après l'audit documentaire. Elles sont *
 | **ADR-027** | **Stockage de « À réviser »** : manuel ou automatique (BR-084), il est porté par `chapters.status_override = 'to_review'` daté par `status_override_at` ; levé par une tentative réussie postérieure. | Règle 1 de M06 §4.3 évaluable sans colonne supplémentaire. | M06 §4.3, ESR-01 |
 | **ADR-028** | **Semestre courant** : refus (`UNPROCESSABLE` / `NOT_IN_CURRENT_YEAR`) de rendre courant un semestre hors de l'année courante ; changer d'année courante retire le semestre courant de l'ancienne. | BR-015 (2e partie) sans état incohérent. | BR-015 |
 | **ADR-029** | **Assistant P03 sur une route dédiée** `/academics/setup` ; `/academics` et le Dashboard y renvoient tant que le cursus n'est pas configuré. | Les Server Actions revalident la page courante : l'assistant doit survivre à ces rendus jusqu'à l'écran final. | P03 |
+| **ADR-030** | **Worker Python sur Hugging Face Spaces** (Docker privé, jeton d'accès `PYTHON_WORKER_ACCESS_TOKEN`). | Mémoire suffisante pour l'OCR, gratuit ; réveil lent accepté (traitement asynchrone). | OPEN-001 |
+| **ADR-031** | **Quota de stockage : 950 Mo** (`STORAGE_QUOTA_BYTES = 996147200`). | Marge sous la limite gratuite de 1 Go de Supabase Storage. | OPEN-010 |
+| **ADR-032** | **Tout dans le cloud** : un seul projet Supabase (`ykoymomdnqltsgcvgcyo`, eu-west-1) pour le développement et la production, application déployée sur Vercel. La CI garde un Supabase local jetable sur le runner pour l'intégration et les E2E (aucune donnée de test dans le projet réel). Migrations appliquées sur le projet cloud et journalisées dans `drizzle.__drizzle_migrations`. | Budget nul, propriétaire unique ; isolation des tests préservée. | Chantier cloud |
+| **ADR-033** | **Connexion à la base par le pooler Supavisor** (`aws-1-eu-west-1`) : port 6543 (transaction) pour l'application, 5432 (session) pour migrations et scripts ; la connexion directe est IPv6 uniquement. Client postgres.js : `idle_timeout` 20 s, `max_lifetime` 5 min. | Réseau sans IPv6 ; connexions mortes coupées par le pooler. | Chantier cloud |
+| **ADR-034** | **Pas de confirmation d'e-mail** dans Supabase Auth : inscriptions désactivées, compte unique créé confirmé par `seed:owner`. | Aucune inscription publique : la confirmation n'apporte rien. | M00, ADR-022 |
+| **ADR-035** | **Travail direct sur `main`** (développeur unique) : pas de branche ni de pull request ; la CI reste un contrôle automatique à chaque push. | Simplicité. | DEVOPS |
+| **ADR-036** | **Auto-évaluation** : 0 « Pas encore abordé », 25 « J'en ai une idée », 50 « Je comprends avec mes notes », 75 « Je sais refaire seul », 100 « Je pourrais l'expliquer ». Lecture d'une leçon par l'action dédiée `setLessonRead` (au lieu de `upsertLesson` avec `isRead`). | FR-PROG-004 ; une coche ne renvoie pas tout le formulaire de leçon. | M06, API §2.1 |
 
 ---
 
@@ -91,11 +98,8 @@ Points restant ouverts après le 01/12/2026. Ils ne bloquent pas la Phase 1.
 
 | ID | Point ouvert | Options envisageables | Impact | Bloquant pour |
 | :--- | :--- | :--- | :--- | :--- |
-| **OPEN-001** | **Choix de l'hébergeur gratuit pour le Worker Python** | Option A : Hugging Face Spaces (Docker privé, mémoire confortable, jeton d'accès requis, réveil plus lent)<br>Option B : Render Free Web Service (512 Mo de RAM, veille après 15 min) | Détermine `PYTHON_WORKER_URL` et l'éventuel `PYTHON_WORKER_ACCESS_TOKEN` ; le code du conteneur reste identique. | Phase 3 (déploiement) |
 | **OPEN-002** | **Activation d'une clé API IA gratuite optionnelle** | Option A : Rester 100 % en mode *Pont Manuel ChatGPT/Gemini*<br>Option B : Ajouter une clé Google AI Studio (Gemini Free Tier) ou Groq | Optionnel (P1, ADR-012). | P1 |
 | **OPEN-003** | **Domaine d'envoi pour les emails Resend** | Option A : Domaine sandbox Resend (`onboarding@resend.dev`) vers l'adresse personnelle du propriétaire<br>Option B : Domaine personnalisé DNS (payant) | L'option A suffit pour un usage mono-utilisateur à budget nul ; utilisée aussi par ADR-022. | P1 |
 | **OPEN-008** | **Emplacement des clés IA gratuites** | Variables d'environnement serveur (recommandé) / base chiffrée | Lié à OPEN-002. | P1 |
 | **OPEN-009** | **Validation des seuils hypothétiques** (BR-067, BR-084, coefficients M05 §4) | Valeurs proposées, révisables après 4 semaines d'usage | Constantes centralisées. | Phases 4–6 |
-| **OPEN-010** | **Quota de stockage applicatif** | 950 Mo (`STORAGE_QUOTA_BYTES`) / autre | La politique d'index est tranchée par ADR-017. | Phase 3 |
 | **OPEN-012** | **Sauvegarde automatique des fichiers Storage** (non couverte par `pg_dump`) | Copie chiffrée périodique du bucket hors GitHub Artifacts / export ZIP manuel mensuel assumé comme seule sauvegarde des fichiers | Plan de reprise après sinistre (AUD-I08). | Avant 1.0.0 |
-| **OPEN-013** | **Visibilité du dépôt GitHub** | Privé (2 000 min/mois d'Actions, à budgéter) / public (minutes illimitées, code visible) | Budget CI et cron horaire (AUD-I06). | Mise en place de la CI |
