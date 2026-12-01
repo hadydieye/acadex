@@ -29,3 +29,20 @@ export async function getProfileSummary(userId: string): Promise<ProfileSummary 
     timezone: profile.timezone,
   };
 }
+
+export type Profile = { fullName: string; university: string; program: string; timezone: string };
+
+/** Profil complet (assistant P03, paramètres). */
+export async function getProfile(userId: string): Promise<Profile | null> {
+  const [row] = await getDb()
+    .select({
+      fullName: profiles.fullName,
+      university: profiles.university,
+      program: profiles.program,
+      timezone: profiles.timezone,
+    })
+    .from(profiles)
+    .where(eq(profiles.id, userId))
+    .limit(1);
+  return row ?? null;
+}

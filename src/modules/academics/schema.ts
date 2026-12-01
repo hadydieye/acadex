@@ -1,0 +1,146 @@
+import { z } from 'zod';
+import { isIsoDate, MAX_YEAR_MONTHS, periodIssue, SUBJECT_COLORS } from './rules';
+
+/** Schémas Zod du module academics (API_SPECIFICATION §2.1 et §2.6, M02 §5). */
+
+const isoDate = z.string().refine(isIsoDate, 'Date invalide.');
+const uuid = z.string().uuid('Identifiant invalide.');
+
+const PERIOD_MESSAGES = {
+  END_BEFORE_START: 'La date de fin doit être postérieure à la date de début.',
+  TOO_LONG: `Une année universitaire dure au plus ${MAX_YEAR_MONTHS} mois.`,
+} as const;
+
+function checkPeriod(maxMonths?: number) {
+  return (
+    v: { startDate?: string | undefined; endDate?: string | undefined },
+    ctx: z.RefinementCtx,
+  ) => {
+    if (!v.startDate || !v.endDate) return;
+    const issue = periodIssue(v.startDate, v.endDate, maxMonths);
+    if (issue) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['endDate'],
+        message: PERIOD_MESSAGES[issue],
+      });
+    }
+  };
+}
+
+export { PERIOD_MESSAGES };
+
+// --- Années (FR-ACAD-001, -003) ---
+const yearLabel = z
+  .string()
+  .trim()
+  .min(4, 'Le libellé compte au moins 4 caractères.')
+  .max(20, 'Le libellé compte au plus 20 caractères.');
+
+export const createAcademicYearSchema = z
+  .object({
+    label: yearLabel,
+    startDate: isoDate,
+    endDate: isoDate,
+    isCurrent: z.boolean().default(false),
+  })
+  .superRefine(checkPeriod(MAX_YEAR_MONTHS));
+export type CreateAcademicYearInput = z.input<typeof createAcademicYearSchema>;
+
+export const updateAcademicYearSchema = z
+  .object({
+    id: uuid,
+    label: yearLabel.optional(),
+    startDate: isoDate.optional(),
+    endDate: isoDate.optional(),
+  })
+  .superRefine(checkPeriod(MAX_YEAR_MONTHS));
+export type UpdateAcademicYearInput = z.input<typeof updateAcademicYearSchema>;
+
+// --- Semestres (FR-ACAD-002, -003) ---
+const semesterName = z
+  .string()
+  .trim()
+  .min(1, 'Le nom est requis.')
+  .max(60, 'Le nom compte au plus 60 caractères.');
+const orderIndex = z.coerce.number().int().min(1).max(12);
+
+export const createSemesterSchema = z
+  .object({
+    academicYearId: uuid,
+    name: semesterName,
+    orderIndex: orderIndex.default(1),
+    startDate: isoDate,
+    endDate: isoDate,
+    isCurrent: z.boolean().default(false),
+  })
+  .superRefine(checkPeriod());
+export type CreateSemesterInput = z.input<typeof createSemesterSchema>;
+
+export const updateSemesterSchema = z
+  .object({
+    id: uuid,
+    name: semesterName.optional(),
+    orderIndex: orderIndex.optional(),
+    startDate: isoDate.optional(),
+    endDate: isoDate.optional(),
+  })
+  .superRefine(checkPeriod());
+export type UpdateSemesterInput = z.input<typeof updateSemesterSchema>;
+
+// --- Matières (FR-ACAD-004) ---
+const subjectFields = {
+  code: z
+    .string()
+    .trim()
+    .max(20, 'Le code compte au plus 20 caractères.')
+    .regex(/^[A-Z0-9-]*$/, 'Majuscules, chiffres et tirets uniquement.')
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+  name: z
+    .string()
+    .trim()
+    .min(2, 'Le nom compte au moins 2 caractères.')
+    .max(120, 'Le nom compte au plus 120 caractères.'),
+  professorName: z
+    .string()
+    .trim()
+    .max(120, 'Le nom compte au plus 120 caractères.')
+    .optional()
+    .transform((v) => (v ? v : undefined)),
+  credits: z.coerce
+    .number({ invalid_type_error: 'Nombre de crédits invalide.' })
+    .min(0.5, 'Au moins 0,5 crédit.')
+    .max(30, 'Au plus 30 crédits.')
+    .refine((v) => Number.isInteger(v * 2), 'Par pas de 0,5 crédit.'),
+  colorHex: z.enum(SUBJECT_COLORS, { errorMap: () => ({ message: 'Couleur non proposée.' }) }),
+  targetMasteryPct: z.coerce.number().int().min(0).max(100),
+};
+
+export const createSubjectSchema = z.object({
+  semesterId: uuid,
+  ...subjectFields,
+  credits: subjectFields.credits.default(3),
+  colorHex: subjectFields.colorHex.default(SUBJECT_COLORS[0]),
+  targetMasteryPct: subjectFields.targetMasteryPct.default(80),
+});
+export type CreateSubjectInput = z.input<typeof createSubjectSchema>;
+
+// --- Communs ---
+export const idSchema = z.object({ id: uuid });
+
+export const deleteWithConfirmationSchema = z.object({
+  id: uuid,
+  confirmationName: z.string(),
+});
+
+export const DELETION_ENTITIES = [
+  'academic_year',
+  'semester',
+  'subject',
+  'chapter',
+  'lesson',
+] as const;
+export type DeletionEntity = (typeof DELETION_ENTITIES)[number];
+
+export const deletionImpactSchema = z.object({ entity: z.enum(DELETION_ENTITIES), id: uuid });

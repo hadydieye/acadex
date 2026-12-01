@@ -1,0 +1,18 @@
+// API publique du module progress (M06, ADR-019).
+export { semesterMastery, subjectMastery } from './aggregate';
+export {
+  computeMastery,
+  MASTERED_THRESHOLD_PCT,
+  MASTERY_WEIGHTS,
+  READING_CAP_PCT,
+  SUCCESSFUL_ATTEMPT_PCT,
+  type MasteryComponents,
+} from './mastery';
+export {
+  initChapterProgress,
+  recomputeChapterProgress,
+  recordChapterStudy,
+  type DbOrTx,
+  type RecomputeResult,
+} from './service';
+export { deriveChapterStatus, type ChapterStatus, type StatusOverride } from './status';

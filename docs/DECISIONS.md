@@ -52,6 +52,10 @@ Décisions prises par le propriétaire après l'audit documentaire. Elles sont *
 | **ADR-023** | **Extensions de schéma P0 acceptées** : ESR-01, -02, -03, -04, -07 (fenêtre d'étude), -09, -11, -12, -15, -16, intégrées à DATABASE_SCHEMA avant la migration initiale ; ESR P1/P2 restent différées. | Migration initiale complète. | OPEN-011, AUD-C02 |
 | **ADR-024** | **Ordonnancement** : cron horaire par GitHub Actions (`automation-cron.yml`) + cron Vercel quotidien de secours ; réveil du worker après réponse via `after()` de Next.js (jamais un appel non attendu). | Respect du plan Vercel Hobby ; maintien de l'activité Supabase. | ECART-03, AUD-I06 |
 | **ADR-025** | **Ordre d'implémentation révisé** : le noyau de calcul `progress` est livré en Phase 2 ; `notifications` et le cron minimal (règles de maintenance) en Phase 3 (voir IMPLEMENTATION_PLAN). | Dépendances réelles entre modules. | AUD-I01 |
+| **ADR-026** | **Palette des matières** : 12 teintes fixes (`SUBJECT_COLORS`, module academics), dont `#C5A66D` par défaut ; la couleur est une donnée, jamais un jeton du thème. | M02 §5 exigeait une palette absente du DESIGN_SYSTEM. | M02 §5 |
+| **ADR-027** | **Stockage de « À réviser »** : manuel ou automatique (BR-084), il est porté par `chapters.status_override = 'to_review'` daté par `status_override_at` ; levé par une tentative réussie postérieure. | Règle 1 de M06 §4.3 évaluable sans colonne supplémentaire. | M06 §4.3, ESR-01 |
+| **ADR-028** | **Semestre courant** : refus (`UNPROCESSABLE` / `NOT_IN_CURRENT_YEAR`) de rendre courant un semestre hors de l'année courante ; changer d'année courante retire le semestre courant de l'ancienne. | BR-015 (2e partie) sans état incohérent. | BR-015 |
+| **ADR-029** | **Assistant P03 sur une route dédiée** `/academics/setup` ; `/academics` et le Dashboard y renvoient tant que le cursus n'est pas configuré. | Les Server Actions revalident la page courante : l'assistant doit survivre à ces rendus jusqu'à l'écran final. | P03 |
 
 ---
 
