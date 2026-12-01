@@ -1,0 +1,11 @@
+# Configuration gitleaks (NFR-SEC-006) : règles par défaut + exceptions justifiées.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "Faux positifs documentés"
+paths = [
+  # Comptes de test destinés exclusivement à la base Supabase LOCALE ; seed:test refuse
+  # de s'exécuter hors 127.0.0.1/localhost. Aucun secret de production.
+  '''^tests/support/accounts\.ts$''',
+]
