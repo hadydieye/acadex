@@ -104,9 +104,9 @@ Explication: det(I) = 1 quel que soit l'ordre. [S1]
 
 ## 6. Données et contrats
 
-- Tables : `ai_conversations`, `ai_responses` (existantes) ; `ai_quota_usage` (citée par TRD §2.4, **absente** du schéma — ESR-06, P1).
+- Tables : `ai_conversations`, `ai_responses` (DATABASE_SCHEMA v1.1) ; extraits lus dans `document_pages` et `notes` ; `ai_quota_usage` (citée par TRD §2.4, ESR-06, P1 — hors migration initiale).
 - `citations_json` : `[{ "ref": "S2", "documentId": "…", "noteId": null, "title": "…", "page": 4, "excerpt": "…", "verified": true }]` (ajout des clés `ref`, `noteId`, `verified` — compatibles JSONB, à documenter dans DATABASE_SCHEMA).
-- Les extraits fournis au prompt doivent être conservés avec la réponse pour vérifier les citations après coup : ajout de `ai_responses.context_excerpts_json` **ou** reconstruction depuis `generated_prompt` (ECART-12, décision ouverte).
+- Les extraits fournis au prompt doivent être conservés avec la réponse pour vérifier les citations après coup : colonne `ai_responses.context_excerpts_json` (ESR-15, ADR-020).
 - Server Actions : `buildContextualPrompt`, `importExternalAIResponse`, `convertAIResponseToStudyItems` (existantes) ; `generateViaFreeTierAPI` (P1). **Manquantes** : `listConversations`, `renameConversation`, `deleteConversation`, `getContextExcerpts` (mode Extraits) — CAM-05.
 - Règles : BR-050 à BR-058.
 

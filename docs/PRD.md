@@ -41,7 +41,7 @@ Offrir dès l'ouverture une synthèse actionnable de la journée universitaire e
 ### Exigences fonctionnelles
 - **FR-ACAD-01 — Gestion des années et semestres** : Créer, modifier, archiver et définir une année universitaire et un semestre courants (ex. *2026-2027 — Semestre 1 — L1 IA & Analyse Prédictive*).
 - **FR-ACAD-02 — Gestion des matières (`Subject`)** : Définir le nom, le code UE/ECUE, le coefficient/crédits, l'enseignant, la couleur d'identification et l'objectif de maîtrise cible (%).
-- **FR-ACAD-03 — Gestion des chapitres (`Chapter`)** : Ordonner les chapitres d'une matière, définir leur statut (`not_started`, `in_progress`, `reviewed`, `mastered`), leur niveau de difficulté estimé et leur date cible d'achèvement.
+- **FR-ACAD-03 — Gestion des chapitres (`Chapter`)** : Ordonner les chapitres d'une matière, définir leur statut (`not_started`, `in_progress`, `read`, `to_review`, `mastered` — ADR-018), leur niveau de difficulté estimé et leur date cible d'achèvement.
 - **FR-ACAD-04 — Gestion des leçons (`Lesson`)** : Créer des leçons rattachées à un chapitre, indiquer le type (`cm` Cours Magistral, `td` Travaux Dirigés, `tp` Travaux Pratiques, `self_study`), la date de séance et l'éditeur de notes Tiptap associé.
 - **FR-ACAD-05 — Éditeur de notes structurées** : Chaque leçon ou chapitre dispose d'un espace de rédaction Tiptap supportant titres, listes, tableaux, blocs de code, callouts (définition, théorème, exemple) et liens vers les documents importés.
 
@@ -121,9 +121,9 @@ Offrir dès l'ouverture une synthèse actionnable de la journée universitaire e
   - Auto-évaluation déclarative de l'étudiant (pondération 20 %).
   - Taux de réussite aux exercices pratiqués (pondération 35 %).
   - Taux de réussite aux quiz et évaluations (pondération 35 %).
-  - Régularité des révisions espacées (pondération 10 %).
+  - Rétention des flashcards en répétition espacée (pondération 10 %, ADR-019 ; composantes sans donnée exclues du calcul par renormalisation).
 - **FR-PROG-02 — Distinction explicite « Lu » vs « Maîtrisé »** :
-  - Un chapitre dont les documents ont uniquement été ouverts ou lus plafonne au statut `reviewed` (score max plafonné à 40 % tant qu'aucun exercice ou quiz n'a été validé).
+  - Un chapitre dont les documents ont uniquement été ouverts ou lus plafonne au statut `read` « Lu » (score max plafonné à 40 % tant qu'aucun exercice ou quiz n'a été validé).
   - Le statut `mastered` exige un score global ≥ 80 % et au moins une validation pratique réussie.
 - **FR-PROG-03 — Agrégation hiérarchique et analytique** : Visualisation via Recharts de la progression par chapitre, par matière et sur l'ensemble du semestre.
 

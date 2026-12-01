@@ -72,3 +72,7 @@ L'utilisateur peut, s'il le souhaite, renseigner une clé personnelle issue d'un
 | **Groq Cloud** | `llama-3.3-70b-versatile` (Free Tier) | Quotas tokens/minute et requêtes/jour limités | Plafond local configurable, timeout strict 15 s, bascule auto vers Pont Manuel |
 
 **Garantie de continuité** : Aucune fonctionnalité d'ACADEX n'est bloquée si `GEMINI_FREE_API_KEY` et `GROQ_FREE_API_KEY` sont absentes.
+
+**Identifiants de modèles** : les identifiants cités ci-dessus évoluent chez les fournisseurs ; ils sont lus depuis la configuration (constante ou variable d'environnement), jamais codés en dur dans la logique (P1, OPEN-002).
+
+**Stockage des extraits (ADR-020)** : les extraits `[S1]…[Sn]` insérés dans le prompt proviennent de `document_pages` et `notes` ; ils sont enregistrés dans `ai_responses.context_excerpts_json` pour vérifier les citations après import.

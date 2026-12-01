@@ -5,8 +5,10 @@
 | **Date** | 01/12/2026 |
 | **Rôle** | Technical Lead — audit préalable au développement |
 | **Périmètre audité** | Intégralité de `docs/` : 17 documents techniques racine + 18 annexes `cahier-des-charges/` + `outils/build_matrix.py` (36 fichiers, ≈ 500 Ko) |
-| **Statut** | Proposition — **en attente de validation du propriétaire**. Aucun document existant n'a été modifié ; aucune application n'a été créée. |
+| **Statut** | Audit du 01/12/2026. **Suite donnée le même jour** : décisions du propriétaire consignées dans DECISIONS (ADR-012 à ADR-025) et reportées dans les documents (Mission 2). La Partie B (structure du dépôt) reste une proposition. |
 
+> Les chemins et l'état décrits ci-dessous sont ceux de l'audit (avant résolution) ; la documentation se trouve désormais à `docs/` à la racine du dépôt.
+>
 > Convention : chaque constat porte un identifiant `AUD-C` (critique), `AUD-I` (important) ou `AUD-M` (mineur). Lorsqu'un constat était déjà recensé par le cahier des charges, son identifiant d'origine (`ECART-xx`, `OPEN-xxx`, `ESR-xx`, `CAM-xx`) est cité ; les constats **nouveaux** (non recensés jusqu'ici) sont marqués **[NOUVEAU]**.
 >
 > Les limites des offres gratuites citées (Supabase, Vercel, GitHub, Render, Hugging Face) reflètent l'état connu des fournisseurs et **doivent être revérifiées sur leurs pages officielles** au moment de la décision : elles évoluent.

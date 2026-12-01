@@ -24,7 +24,7 @@
 | BR-013 | Une leçon appartient à exactement un chapitre ; elle ne peut être déplacée que vers un chapitre de la même matière. | M02 | V (déplacement : H) | DATABASE_SCHEMA §3.6 | TC-ACAD-009 |
 | BR-014 | Les dates d'un semestre sont comprises dans celles de son année ; `end_date > start_date` pour toute période. | M02 | H | — | TC-ACAD-002, TC-ACAD-003 |
 | BR-015 | Il existe au plus une année courante et au plus un semestre courant ; le semestre courant appartient à l'année courante. | M02 | V (2e partie : H) | DATABASE_SCHEMA §3.2–3.3 | TC-ACAD-004 |
-| BR-016 | Unicité (insensible à la casse et aux accents) : libellé d'année ; nom de semestre dans l'année ; nom de matière dans le semestre ; titre de chapitre dans la matière. | M02 | H | — | TC-ACAD-005 |
+| BR-016 | Unicité (insensible à la casse et aux accents) : libellé d'année ; nom de semestre dans l'année ; nom de matière dans le semestre ; titre de chapitre dans la matière. | M02 | V | ESR-16, ADR-023 | TC-ACAD-005 |
 | BR-017 | Les `order_index` d'une fratrie sont contigus à partir de 1 ; un réordonnancement les réécrit dans une seule transaction. | M02 | H | — | TC-ACAD-007 |
 | BR-018 | La suppression d'une année, d'un semestre, d'une matière ou d'un chapitre exige l'affichage préalable de l'impact chiffré et une confirmation ; pour année/semestre/matière, la saisie du nom exact. | M02 | H | DATABASE_SCHEMA §4 | TC-ACAD-013 |
 | BR-019 | La suppression d'une entité académique ne supprime jamais un document : il est détaché et rejoint « Non classés ». | M02, M03 | V | DATABASE_SCHEMA §4 | TC-ACAD-014 |
@@ -57,7 +57,7 @@
 | BR-051 | Le contexte est cherché dans le chapitre, puis élargi à la matière si moins de 3 extraits. | M04 | V | AI_ARCHITECTURE §4 | TC-AI-002 |
 | BR-052 | Le total des extraits d'un prompt est ≤ 6 000 caractères ; un extrait est inclus entier ou exclu. | M04 | V | AI_ARCHITECTURE §4 | TC-AI-004 |
 | BR-053 | Une réponse importée est enregistrée en séparant sources personnelles et compléments généraux ; sans structure reconnue, elle est marquée « non structurée ». | M04 | V | PRD FR-AI-03 | TC-AI-009, TC-AI-010 |
-| BR-054 | Une citation est « vérifiée » uniquement si elle désigne un extrait effectivement fourni dans le prompt. | M04 | R | — | TC-AI-011 |
+| BR-054 | Une citation est « vérifiée » uniquement si elle désigne un extrait effectivement fourni dans le prompt. | M04 | V | ADR-020 | TC-AI-011 |
 | BR-055 | ACADEX n'accède jamais automatiquement à ChatGPT, Gemini ou à une conversation externe ; il ouvre un onglet et copie dans le presse-papiers uniquement sur action de l'utilisateur. | M04 | V | AI_ARCHITECTURE §1 | TC-AI-007 |
 | BR-056 | Au-delà du plafond quotidien local (remis à zéro à minuit dans le fuseau du profil) ou sur erreur 429, l'assistant bascule vers le pont manuel. | M04 | V | TRD §2.4 | TC-AI-018, TC-AI-019 |
 | BR-057 | Les flashcards et questions issues d'une réponse IA sont créées avec `origin = ai_imported` après un aperçu éditable validé par l'utilisateur. | M04, M07 | R | — | TC-AI-013, TC-ASSESS-005 |
@@ -69,7 +69,7 @@
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | BR-060 | Une exception porte sur une seule date et ne modifie jamais le créneau récurrent. | M05 | V | ADR-011 | TC-PLAN-002 |
 | BR-061 | Deux créneaux récurrents actifs ne peuvent pas se chevaucher le même jour ; un changement de groupe définitif désactive l'ancien créneau et en crée un nouveau. | M05 | V (H pour le changement définitif) | API `upsertScheduleSlot` | TC-PLAN-001, TC-PLAN-004 |
-| BR-062 | La date d'origine d'une exception correspond au jour de semaine du créneau et appartient au semestre ; une seule exception par créneau et par date. | M05 | H | — | TC-PLAN-003 |
+| BR-062 | La date d'origine d'une exception correspond au jour de semaine du créneau et appartient au semestre ; une seule exception par créneau et par date. | M05 | V (unicité : ESR-12) / H (jour) | ADR-023 | TC-PLAN-003 |
 | BR-063 | Une session proposée n'occupe qu'un intervalle libre : dans la fenêtre d'étude, hors cours effectifs, indisponibilités et sessions approuvées, avec 10 min de pause entre sessions. | M05 | V (pause : H) | PRD FR-PLAN-04 | TC-PLAN-008, TC-PLAN-009 |
 | BR-064 | La charge d'un jour proposée par le système ne dépasse pas `daily_max_work_minutes`. | M05 | V | PRD FR-SET-02 | TC-PLAN-023 |
 | BR-065 | Toute session créée ou déplacée par le système naît `proposed` ; seule une action de l'utilisateur la rend `approved`. | M05, M08 | V | ADR-005, PRD FR-PLAN-05 | TC-AUTO-006, TC-PLAN-019 |
@@ -87,8 +87,8 @@
 | ID | Règle | Modules | Statut | Source | Vérifiée par |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | BR-080 | La lecture ne vaut pas maîtrise : sans tentative d'exercice ou de quiz, la maîtrise est plafonnée à 40 %. | M06 | V | ADR-006 | TC-PROG-001, TC-PROG-002 |
-| BR-081 | Maîtrise = moyenne pondérée (S 20 %, E 35 %, Q 35 %, F 10 %) des composantes disponibles, renormalisée. | M06 | V (poids) / R (renormalisation) | PRD FR-PROG-01, OPEN-004 | TC-PROG-003, TC-PROG-004 |
-| BR-082 | « Maîtrisé » exige M ≥ 80 % et au moins une tentative réussie (score ≥ 60 %). | M06 | V (80 %) / H (60 %) | PRD FR-PROG-02 | TC-PROG-003, TC-PROG-008 |
+| BR-081 | Maîtrise = moyenne pondérée (S 20 %, E 35 %, Q 35 %, F 10 %) des composantes disponibles, renormalisée. | M06 | V | ADR-019 | TC-PROG-003, TC-PROG-004 |
+| BR-082 | « Maîtrisé » exige M ≥ 80 % et au moins une tentative réussie (score ≥ 60 %). | M06 | V | PRD FR-PROG-02, ADR-019 | TC-PROG-003, TC-PROG-008 |
 | BR-083 | L'utilisateur peut forcer « En cours », « Lu » ou « À réviser », jamais « Maîtrisé ». | M06 | H | — | TC-PROG-010, TC-PROG-011 |
 | BR-084 | Un chapitre maîtrisé passe « À réviser » si M < 80, si aucune activité depuis 30 jours, ou si ≥ 5 de ses flashcards ont plus de 7 jours de retard ; il redevient « Maîtrisé » après une tentative réussie remplissant BR-082. | M06, M08 | H | — | TC-PROG-005, TC-PROG-006, TC-PROG-007 |
 | BR-085 | Maîtrise d'une matière = moyenne des chapitres ; maîtrise du semestre = moyenne des matières pondérée par les crédits. | M06, M01 | H | — | TC-PROG-012, TC-DASH-009 |

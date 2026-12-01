@@ -13,7 +13,7 @@ Trois objets distincts sont manipulés et ne doivent jamais être confondus :
 | Objet | Stockage | Modifiable ? | Rôle |
 | :--- | :--- | :--- | :--- |
 | **Fichier original** | Supabase Storage, bucket privé `acadex-documents`, chemin `{user_id}/{year}/{document_id}/{sanitized_filename}` | Jamais (BR-034) | Preuve et source ; téléchargeable et prévisualisable |
-| **Texte extrait** | `documents.extracted_text` + `documents.structured_pages` (`[{page, text}]`) | Uniquement par une nouvelle extraction | Recherche, citations, contexte IA |
+| **Texte extrait** | Table `document_pages` (une ligne par page/diapositive, ADR-017) | Uniquement par une nouvelle extraction | Recherche, citations, contexte IA |
 | **Métadonnées** | Colonnes de `documents` (titre, type, rattachement, statut, suggestion, tailles) | Titre, type et rattachement par l'utilisateur ; statut par le système | Classement, filtrage, suivi |
 
 ## 2. Écrans
@@ -68,7 +68,7 @@ stateDiagram-v2
 | 6 | Identification du type | Worker | Règles pondérées DOCUMENT_PROCESSING §3.1 → `document_type` ; `autre` par défaut. |
 | 7 | Suggestion de classement | Worker | Similarité lexicale DOCUMENT_PROCESSING §3.2 sur le **semestre courant** ; si score ≥ 0,35 : `suggested_subject_id`, `suggested_chapter_id`, `suggestion_confidence` (BR-036). |
 | 8 | Validation ou modification | Utilisateur | Bandeau : « Classement suggéré : *Algèbre linéaire › Ch. 2 Matrices* (confiance 72 %) — **Valider** / **Modifier** ». Rien n'est appliqué sans action (BR-035). Le type de document est aussi modifiable. |
-| 9 | Indexation | PostgreSQL | `search_vector` (colonne générée) mise à jour dès l'écriture du texte extrait. |
+| 9 | Indexation | PostgreSQL | `document_pages.search_vector` (colonne générée par page) mise à jour dès l'écriture des pages. |
 | 10 | Disponibilité | Recherche + IA | Contenu disponible dans la recherche et le contexte IA uniquement au statut `ready` avec texte non vide (BR-038). Notification `doc_ready` créée. |
 
 ## 5. Exigences fonctionnelles
@@ -95,7 +95,7 @@ stateDiagram-v2
 | FR-DOC-018 | Afficher l'espace utilisé / quota, avec avertissement à 80 % et blocage des imports au-delà du quota. | P0 | — (mission §5.3, §5.9) |
 | FR-DOC-019 | Signaler un OCR partiel (pages sans texte exploitable) par un avertissement listant les pages concernées. | P0 | — (mission §5.3) — ESR-04 |
 | FR-DOC-020 | Actions groupées : classer, changer de type, supprimer plusieurs documents sélectionnés. | P1 | — |
-| FR-DOC-021 | Indexation par page dans une table dédiée `document_pages` pour la recherche paginée à grande échelle. | P1 | — (recommandation, ESR-11) |
+| FR-DOC-021 | Indexation par page dans une table dédiée `document_pages` pour la recherche paginée à grande échelle. | P0 | ADR-017 — ESR-11 |
 
 ## 6. Comportements en cas d'erreur
 
@@ -114,13 +114,13 @@ Le worker écrit dans `extraction_error` un code normalisé suivi d'un message l
 | Interruption du téléversement | Erreur réseau pendant le PUT | Reste `uploaded` | « Le téléversement a été interrompu. » | Réessayer ; purge automatique après 24 h (BR-041) |
 | Interruption du traitement | Worker arrêté/endormi pendant `processing` | Message PGMQ redevient visible ; repasse `queued` | Badge « En attente du service de traitement » | Automatique (rattrapage cron, AUTO-R11) |
 | Dépassement de durée | Traitement > 10 min | `failed` `TIMEOUT` | « Le traitement a pris trop de temps (document très volumineux ?). » | Relancer |
-| Texte trop volumineux pour l'index | Texte extrait > 900 000 caractères (limite `tsvector`) | `ready` + avertissement `INDEX_TRUNCATED` | « Seules les {N} premières pages sont indexées pour la recherche. » | — (voir ECART-07) |
+| Page trop volumineuse pour l'index | Texte d'une page > 900 000 caractères (limite `tsvector`, cas exceptionnel avec l'index par page) | `ready` + avertissement `INDEX_TRUNCATED` (pages concernées) | « Le texte de la page {N} est trop long : seule sa première partie est indexée. » | — (ADR-017) |
 
 ## 7. Données et contrats
 
-- Table `documents` (DATABASE_SCHEMA §3.7) ; colonnes à ajouter : `content_hash text` (index `(user_id, content_hash)`), `extraction_warnings jsonb` (ESR-04).
+- Tables `documents` (DATABASE_SCHEMA §3.7, avec `content_hash` et `extraction_warnings` — ESR-04) et `document_pages` (§3.16, ADR-017).
 - Server Actions : `requestDocumentUpload`, `confirmDocumentUpload`, `confirmDocumentClassification`, `retryDocumentExtraction`, `deleteDocument` (existants). **Manquants** : `updateDocumentMetadata` (titre, type), `getStorageUsage`, `checkDuplicate` (peut être fusionné dans `requestDocumentUpload` avec un paramètre `contentHash` et `allowDuplicate`) — CAM-04.
-- Route Handlers : `GET /api/documents/[id]/preview` (existant), `POST /api/webhooks/worker-callback` (existant). La route `/api/documents/upload-url` citée dans ARCHITECTURE §4.1 est redondante avec `requestDocumentUpload` (ECART-06).
+- Route Handlers : `GET /api/documents/[id]/preview`, `GET /api/documents/status` (sondage), `POST /api/webhooks/worker-callback`. L'URL signée d'upload est fournie par `requestDocumentUpload` (ECART-06 résolu).
 - Règles métier : BR-030 à BR-041, BR-001, BR-002.
 
 ## 8. États de l'interface
@@ -144,7 +144,7 @@ Le worker écrit dans `extraction_error` un code normalisé suivi d'un message l
 | AC-DOC-005 | FR-DOC-003 | `algebre.pdf` déjà importé | il importe le même fichier renommé `copie.pdf` | la boîte de doublon s'affiche avec le titre et la date d'origine | TC-DOC-005 | E2E |
 | AC-DOC-006 | FR-DOC-004 | un téléversement en cours | il clique Annuler | aucun objet n'est créé dans Storage et la ligne `documents` est supprimée | TC-DOC-006 | I |
 | AC-DOC-007 | FR-DOC-005 | un PDF texte de 10 pages, worker actif | il l'importe | le badge passe à « Prêt » sans rechargement manuel et le sondage s'arrête | TC-DOC-007 | E2E |
-| AC-DOC-008 | FR-DOC-006 | `slides.pptx` de 12 diapositives | l'extraction se termine | `structured_pages` contient 12 entrées numérotées 1 à 12 et `page_count = 12` | TC-DOC-008 | I |
+| AC-DOC-008 | FR-DOC-006 | `slides.pptx` de 12 diapositives | l'extraction se termine | `document_pages` contient 12 lignes numérotées 1 à 12 et `page_count = 12` | TC-DOC-008 | I |
 | AC-DOC-009 | FR-DOC-006 | `scanned.pdf` (2 pages image) | l'extraction se termine | le texte OCR est présent pour les 2 pages | TC-DOC-009 | I |
 | AC-DOC-010 | FR-DOC-007 | un document dont l'en-tête contient « Examen — Durée : 2 h — Barème » | l'extraction se termine | `document_type = annale_examen` ; l'utilisateur peut le changer en `td` | TC-DOC-010 | I |
 | AC-DOC-011 | FR-DOC-008 | un chapitre « Matrices » et un PDF dont les 3 premières pages citent « matrice » 15 fois | l'extraction se termine | le bandeau propose ce chapitre ; `subject_id` et `chapter_id` restent NULL et `classification_confirmed = false` | TC-DOC-011 | I |

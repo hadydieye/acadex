@@ -42,7 +42,7 @@ Adapter ACADEX à l'étudiant (profil, rythme, apparence), lui donner la **maît
 ## 4. Règles et comportements
 - Fuseau horaire : toutes les dates sont stockées en UTC et affichées dans le fuseau du profil ; les notions de « jour », « J-3 », « aujourd'hui » utilisent ce fuseau (BR-112).
 - Thème : stocké dans `profiles.theme_preference` et dans un cookie pour le rendu serveur (évite le flash) ; « Système » suit `prefers-color-scheme`.
-- Export (BR-110) : n'inclut ni secret, ni clé API, ni jeton ; inclut `structured_pages` et `extracted_text`. Nom : `acadex-backup-AAAA-MM-JJ.zip`. Les noms de dossiers sont assainis (caractères interdits remplacés par `_`). Documents non classés : `documents/_non_classes/`.
+- Export (BR-110) : n'inclut ni secret, ni clé API, ni jeton ; inclut le texte extrait page par page (`document_pages`). Nom : `acadex-backup-AAAA-MM-JJ.zip`. Les noms de dossiers sont assainis (caractères interdits remplacés par `_`). Documents non classés : `documents/_non_classes/`.
 - Suppression du compte (BR-111) : irréversible ; après succès, déconnexion et page `/login` avec message « Compte supprimé ». ACADEX ne peut plus être utilisé tant qu'un nouveau propriétaire n'est pas provisionné via `scripts/seed-owner.ts` et `OWNER_USER_ID` mis à jour (H-14).
 
 ## 5. Données et contrats

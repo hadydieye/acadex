@@ -5,7 +5,7 @@
 Le système de design **Obsidian Champagne** confère à ACADEX une atmosphère éditoriale, sobre et lumineuse, inspirée de l'esthétique **Aurora** :
 - **Contraste maîtrisé** : Surfaces minérales profondes en mode sombre et papier chaud en mode clair, rehaussées par des accents or champagne (`#C5A66D` / `#927343`).
 - **Effets Aurora & Glassmorphism modéré** : Halos lumineux radiaux très subtils en arrière-plan des en-têtes et cartes vedettes, panneaux translucides (`backdrop-blur-md`) réservés aux barres de navigation flottantes et modales.
-- **Lisibilité académique prioritaire** : Aucun effet décoratif ne doit nuire au contraste du texte des cours, des formules ou des tableaux de suivi (ratio WCAG AA ≥ 4.5:1 garanti).
+- **Lisibilité académique prioritaire** : Aucun effet décoratif ne doit nuire au contraste du texte des cours, des formules ou des tableaux de suivi. Cible WCAG 2.1 AA : texte ≥ 4,5:1, composants d'interface ≥ 3:1 — valeurs ci-dessous vérifiées par calcul (ADR-021, v1.1 du 01/12/2026).
 
 ---
 
@@ -20,7 +20,7 @@ Les tokens sont définis dans `src/app/globals.css` et mappés dans `tailwind.co
 | **Surface** | `--card` / `--surface` | `#1C1B19` | Cartes de contenu, panneaux latéraux, éditeur |
 | **Surface Elevated** | `--popover` / `--surface-elevated` | `#282622` | Modales, menus déroulants, états survolés |
 | **Primary** | `--primary` | `#C5A66D` | Boutons principaux, indicateurs actifs, liens clés |
-| **Secondary** | `--secondary` | `#806B48` | Badges secondaires, accents tertiaires, bordures actives |
+| **Secondary** | `--secondary` | `#806B48` | Fonds de badges secondaires, accents tertiaires, bordures actives — **jamais comme couleur de texte** (3,73:1) |
 | **Text** | `--foreground` | `#F1EDE5` | Texte principal et titres |
 | **Muted** | `--muted-foreground` | `#A49D91` | Métadonnées, légendes, textes secondaires |
 | **Border** | `--border` | `#38342D` | Séparateurs fins (`1px`), contours de cartes |
@@ -31,17 +31,35 @@ Les tokens sont définis dans `src/app/globals.css` et mappés dans `tailwind.co
 | **Background** | `--background` | `#F7F5F0` | Fond principal papier chaud |
 | **Surface** | `--card` / `--surface` | `#FFFFFF` | Cartes de contenu et zones de lecture |
 | **Surface Elevated** | `--popover` / `--surface-elevated` | `#EFEBE3` | Panneaux surélevés, états actifs légers |
-| **Primary** | `--primary` | `#927343` | Actions principales, repères de navigation |
-| **Secondary** | `--secondary` | `#B08D55` | Accents secondaires, tags |
+| **Primary** | `--primary` | `#7F643A` | Actions principales, repères de navigation (ajusté depuis `#927343`, ADR-021) |
+| **Secondary** | `--secondary` | `#B08D55` | Accents secondaires, fonds de tags — **jamais comme couleur de texte** (3,09:1) |
 | **Text** | `--foreground` | `#24221E` | Texte principal haute lisibilité |
-| **Muted** | `--muted-foreground` | `#777166` | Textes secondaires et horodatages |
+| **Muted** | `--muted-foreground` | `#706A60` | Textes secondaires et horodatages (ajusté depuis `#777166`, ADR-021) |
 | **Border** | `--border` | `#E4DED2` | Bordures subtiles |
 
-### Couleurs sémantiques d'état (harmonisées)
-- **Succès / Maîtrisé** : `#4E9A6E` (Dark) / `#2F7A50` (Light)
-- **Avertissement / À réviser** : `#D4943A` (Dark) / `#B5761E` (Light)
-- **Danger / Retard critique** : `#C85A53` (Dark) / `#B03E37` (Light)
-- **Information / Proposition IA** : `#5B8FB9` (Dark) / `#3B6E96` (Light)
+### Couleurs sémantiques d'état (tokens CSS, ECART-13 / ADR-021)
+| Rôle | Variable CSS | Dark | Light |
+| :--- | :--- | :--- | :--- |
+| Succès / Maîtrisé | `--success` | `#4F9C6F` (ajusté depuis `#4E9A6E`) | `#2D754D` (ajusté depuis `#2F7A50`) |
+| Avertissement / À réviser | `--warning` | `#D4943A` | `#9A6419` (ajusté depuis `#B5761E`) |
+| Danger / Retard critique | `--danger` (= `--destructive`) | `#D0736D` (ajusté depuis `#C85A53`) | `#B03E37` |
+| Information / Proposition IA | `--info` | `#5F92BB` (ajusté depuis `#5B8FB9`) | `#3B6E96` |
+
+Chaque couleur d'état atteint ≥ 4,5:1 sur `--background`, `--card` et `--popover` de son thème ; elle s'accompagne toujours d'une icône et d'un texte (jamais la couleur seule).
+
+### Tokens complémentaires requis par shadcn/ui
+| Variable CSS | Dark | Light | Usage |
+| :--- | :--- | :--- | :--- |
+| `--primary-foreground` | `#101010` (8,2:1) | `#FFFFFF` (5,55:1) | Texte des boutons principaux |
+| `--secondary-foreground` | `#FFFFFF` | `#24221E` | Texte sur fond `--secondary` |
+| `--card-foreground`, `--popover-foreground` | `#F1EDE5` | `#24221E` | Texte des cartes et menus |
+| `--muted` | `#282622` | `#EFEBE3` | Fonds atténués |
+| `--accent` / `--accent-foreground` | `#282622` / `#F1EDE5` | `#EFEBE3` / `#24221E` | Survols, éléments actifs |
+| `--destructive` / `--destructive-foreground` | `#D0736D` / `#101010` | `#B03E37` / `#FFFFFF` | Actions destructives |
+| `--input` | `#706A5E` | `#8A8376` | Contour des champs de formulaire (≥ 3:1, WCAG 1.4.11) |
+| `--ring` | `#C5A66D` | `#7F643A` | Anneau de focus (2 px) |
+
+`--border` (`#38342D` / `#E4DED2`) reste réservé aux séparateurs décoratifs et contours de cartes ; les champs de formulaire utilisent `--input`.
 
 ---
 

@@ -6,8 +6,8 @@
 | **Propriétaire / utilisateur unique** | Étudiant en Licence 1 *Intelligence Artificielle et Analyse Prédictive*, Université Gamal Abdel Nasser de Conakry (UGANC) |
 | **Nature du document** | Spécification opérationnelle : ce qu'il faut construire, selon quelles règles, et comment prouver la conformité |
 | **Destinataires** | Développeur, équipe technique, agent de développement IA (Claude Code, OpenCode…), testeur |
-| **Version** | 1.0 — 30/11/2026 |
-| **Statut** | À valider par le propriétaire (voir [décisions ouvertes](./cahier-des-charges/ECARTS_ET_DECISIONS_OUVERTES.md#4-décisions-ouvertes)) |
+| **Version** | 1.1 — 01/12/2026 |
+| **Statut** | **Validé** par le propriétaire le 01/12/2026 (ADR-012) ; décisions restant ouvertes : [DECISIONS §5](./DECISIONS.md) |
 | **Langue** | Français |
 
 Ce fichier est le **point d'entrée**. Les spécifications détaillées sont dans `docs/cahier-des-charges/` ; chaque section ci-dessous en donne la synthèse et le lien.
@@ -19,6 +19,7 @@ Ce fichier est le **point d'entrée**. Les spécifications détaillées sont dan
 | Version | Date | Auteur | Modifications |
 | :--- | :--- | :--- | :--- |
 | 1.0 | 30/11/2026 | Rédaction PM/BA/PO/Tech Lead | Première version complète, établie à partir des 16 documents de `docs/` ; écarts consignés dans l'annexe dédiée |
+| 1.1 | 01/12/2026 | Tech Lead + propriétaire | Validation ; intégration des décisions ADR-012 à ADR-025 issues de l'audit ([AUDIT_REPORT](./AUDIT_REPORT.md)) : préséance documentaire, accès aux données, Node 22, index par page en P0 (FR-DOC-021), 5 états de chapitre, calcul de maîtrise, extraits IA conservés, contrastes, SMTP Resend, ordre des phases |
 
 ## 3. Table des matières
 
@@ -53,7 +54,7 @@ ACADEX relie dans un seul espace privé : la **hiérarchie du cursus** (Année �
 
 Contexte de référence : UGANC, Licence 1 IA & Analyse Prédictive, interface en français, fuseau `Africa/Conakry`, usage sur ordinateur, tablette et navigateur mobile (PWA). Le MVP sert **un seul utilisateur, son propriétaire**.
 
-Sources de vérité utilisées (prioritaires en cas de doute) : [DECISIONS](./DECISIONS.md) (ADR-001 à 011), [PRD](./PRD.md), [TRD](./TRD.md), [ARCHITECTURE](./ARCHITECTURE.md), [DATABASE_SCHEMA](./DATABASE_SCHEMA.md), [API_SPECIFICATION](./API_SPECIFICATION.md), [AI_ARCHITECTURE](./AI_ARCHITECTURE.md), [DOCUMENT_PROCESSING](./DOCUMENT_PROCESSING.md), [SECURITY](./SECURITY.md), [DESIGN_SYSTEM](./DESIGN_SYSTEM.md), [DEVOPS](./DEVOPS.md), [TESTING_STRATEGY](./TESTING_STRATEGY.md), [IMPLEMENTATION_PLAN](./IMPLEMENTATION_PLAN.md), [ENVIRONMENT_VARIABLES](./ENVIRONMENT_VARIABLES.md), [PROJECT_OVERVIEW](./PROJECT_OVERVIEW.md).
+Ordre de préséance (ADR-012) : [DECISIONS](./DECISIONS.md) (ADR-001 à 025) > ce cahier des charges et ses annexes > documents techniques > PRD et PROJECT_OVERVIEW. Sources utilisées : [PRD](./PRD.md), [TRD](./TRD.md), [ARCHITECTURE](./ARCHITECTURE.md), [DATABASE_SCHEMA](./DATABASE_SCHEMA.md), [API_SPECIFICATION](./API_SPECIFICATION.md), [AI_ARCHITECTURE](./AI_ARCHITECTURE.md), [DOCUMENT_PROCESSING](./DOCUMENT_PROCESSING.md), [SECURITY](./SECURITY.md), [DESIGN_SYSTEM](./DESIGN_SYSTEM.md), [DEVOPS](./DEVOPS.md), [TESTING_STRATEGY](./TESTING_STRATEGY.md), [IMPLEMENTATION_PLAN](./IMPLEMENTATION_PLAN.md), [ENVIRONMENT_VARIABLES](./ENVIRONMENT_VARIABLES.md), [PROJECT_OVERVIEW](./PROJECT_OVERVIEW.md).
 
 Le cahier des charges **n'introduit pas de nouvelle architecture ni de second modèle de données**. Lorsqu'une exigence nécessite une donnée ou un contrat absent, il est listé comme extension (ESR) ou contrat manquant (CAM) dans [CONTRATS_DONNEES_API](./cahier-des-charges/CONTRATS_DONNEES_API.md).
 
@@ -148,7 +149,7 @@ Application stricte du design system **Obsidian Champagne — Aurora-inspired �
 | Vercel Hobby | Crons limités à une exécution par jour ; durée d'exécution des fonctions bornée | Cron horaire via GitHub Actions (ECART-03) ; export sans documents (ECART-08) |
 | Supabase Free | Base 500 Mo, stockage 1 Go, fichier ≤ 50 Mo, pas de sauvegarde automatique, pause après 7 jours d'inactivité | Quota applicatif 950 Mo (H-15), surveillance (NFR-COST-002), `pg_dump` quotidien, appels horaires (ECART-04) |
 | Worker gratuit | Mise en veille après inactivité (Render Free : 15 min) | Deux seuils de latence d'extraction, réveil par webhook + cron (ECART-17) |
-| Recherche | PostgreSQL FTS français ; `tsvector` ≤ 1 Mo | Configuration `french_unaccent` (ESR-09) ; troncature et `document_pages` en P1 (ECART-07) |
+| Recherche | PostgreSQL FTS français ; `tsvector` ≤ 1 Mo | Configuration `french_unaccent` (ESR-09) ; index par page `document_pages` en P0 (ADR-017) |
 | Temps | Stockage UTC, calculs de jour en `Africa/Conakry` (BR-112) | Horloge injectable dans les tests |
 | Réseau | Connexions mobiles potentiellement lentes | Profil de mesure « Slow 4G » (NFR-PERF-001) ; brouillons locaux (NFR-REL-006) |
 
@@ -175,7 +176,7 @@ Chaque exigence (FR, NFR, BR) est reliée à son ou ses critères d'acceptation 
 <!-- COMPTES:START -->
 | Indicateur | Valeur |
 | :--- | :--- |
-| Exigences fonctionnelles (FR) | 148 (P0 : 124, P1 : 20, P2 : 4) |
+| Exigences fonctionnelles (FR) | 148 (P0 : 125, P1 : 19, P2 : 4) |
 | Exigences non fonctionnelles (NFR) | 55 (P0 : 50, P1 : 5) |
 | Règles métier (BR) | 78 |
 | Critères d'acceptation (AC) | 252 (197 fonctionnels + 55 non fonctionnels) |
@@ -199,7 +200,7 @@ Pyramide unitaire (Vitest) → intégration (Vitest + PostgreSQL, pytest pour le
 | **P1** | Important, livrable après le socle initial | Versions 1.1–1.x |
 | **P2** | Amélioration ou évolution future | Après stabilisation, selon l'usage |
 
-Correspondance avec [IMPLEMENTATION_PLAN](./IMPLEMENTATION_PLAN.md) : Phase 1 → M00 + ESR P0 ; Phase 2 → M02 ; Phase 3 → M03 + recherche ; Phase 4 → M05 ; Phase 5 → M06, M07, M04 ; Phase 6 → M08, M09, M01 complet, PWA. Le Dashboard (M01) est livré progressivement : chaque zone apparaît avec son module source.
+Correspondance avec [IMPLEMENTATION_PLAN](./IMPLEMENTATION_PLAN.md) (ordre révisé, ADR-025) : Phase 1 → M00 + schéma complet ; Phase 2 → M02 + noyau de calcul M06 ; Phase 3 → M03 + recherche + notifications + cron minimal ; Phase 4 → M05 ; Phase 5 → M06 (écrans), M07, M04 ; Phase 6 → M08, M09, M01 complet, PWA. Le Dashboard (M01) est livré progressivement : chaque zone apparaît avec son module source.
 
 ### 18.1 Éléments reportés (P1 et P2)
 
@@ -211,7 +212,6 @@ Correspondance avec [IMPLEMENTATION_PLAN](./IMPLEMENTATION_PLAN.md) : Phase 1 �
 | FR-ACAD-013 | Archivage | P1 | Utile en fin d'année seulement | ESR-05 | Passage en L2 |
 | FR-ACAD-015 | Duplication de structure | P2 | Utile au semestre suivant | CAM-03 | Gain de saisie |
 | FR-DOC-020 | Actions groupées | P1 | Le traitement unitaire suffit | CAM-04 | Imports massifs |
-| FR-DOC-021 | Index par page | P1 | Le JSONB par page couvre les citations courantes | ESR-11 | Gros documents, citations exactes |
 | FR-AI-012 | Résumé enregistré en note | P1 | Copier-coller possible | M02 | Fiches de synthèse |
 | FR-AI-015 | API IA gratuite | P1 | Optionnelle, quotas changeants, pont manuel suffisant | ESR-06, OPEN-002, OPEN-008 | Moins de copier-coller |
 | FR-AI-016 | Résumé multi-parties | P1 | Plage de pages suffit | CAM-05 | Synthèse de longs documents |
@@ -313,7 +313,7 @@ Dépendances externes : Supabase (base, Auth, Storage, PGMQ), Vercel, hébergeur
 
 **Mode d'emploi pour un développeur ou un agent IA**
 1. Lire ce fichier, puis [ECARTS_ET_DECISIONS_OUVERTES](./cahier-des-charges/ECARTS_ET_DECISIONS_OUVERTES.md) : ne pas implémenter une zone dont la décision est ouverte et bloquante pour la phase en cours.
-2. Avant la migration initiale (Phase 1), intégrer les ESR P0 acceptées dans DATABASE_SCHEMA et les CAM de la phase dans API_SPECIFICATION.
+2. Les ESR P0 sont intégrées à DATABASE_SCHEMA v1.1 (ADR-023) ; avant chaque phase, vérifier que les CAM de la phase figurent dans API_SPECIFICATION.
 3. Pour chaque fonctionnalité : lire l'annexe module, implémenter les FR de la priorité visée, appliquer les BR citées **côté serveur**, écrire les TC correspondants (même numéro que l'AC), puis vérifier la définition de « terminé ».
 4. Après toute modification d'une annexe : `python3 docs/cahier-des-charges/outils/build_matrix.py docs` pour régénérer la matrice et contrôler les identifiants.
 5. Ne pas commencer le développement d'une fonctionnalité P1/P2 avant la livraison complète des P0 de sa phase.

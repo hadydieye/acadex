@@ -17,11 +17,11 @@ sequenceDiagram
     User->>Storage: 2. PUT fichier binaire (bucket privé)
     User->>Next: 3. confirmDocumentUpload(documentId)
     Next->>PGMQ: 4. pgmq.send('document_extraction', { documentId })
-    Next-->>Worker: 5. POST /process (Webhook asynchrone)
+    Next-->>Worker: 5. POST /process (réveil via after(), après la réponse)
     Worker->>PGMQ: 6. pgmq.read('document_extraction', vt=120)
     Worker->>Storage: 7. Télécharge fichier via Service Role
     Worker->>Worker: 8. Extraction texte / OCR + Classification heuristique
-    Worker->>PGMQ: 9. UPDATE documents (extracted_text, structured_pages, suggestions)
+    Worker->>PGMQ: 9. INSERT document_pages + UPDATE documents (statut, type, suggestions)
     Worker->>PGMQ: 10. pgmq.delete(msg_id)
     Worker->>Next: 11. POST /api/webhooks/worker-callback
     Next-->>User: Notification "Document prêt et classé"
@@ -39,7 +39,7 @@ Le Worker Python (`worker/`) s'appuie exclusivement sur des bibliothèques épro
 | **Word** | `.docx` | `python-docx` | Parcours ordonné des paragraphes (préservation des niveaux `Heading 1..3`) et extraction des cellules de tableaux au format Markdown. |
 | **PowerPoint** | `.pptx` | `python-pptx` | Extraction diapositive par diapositive (titre, zones de texte, tableaux et notes du présentateur) avec indexation `page = numero_slide`. |
 | **Texte / Markdown** | `.txt`, `.md` | Python natif (`charset-normalizer`) | Détection automatique d'encodage (UTF-8 / Latin-1) et découpage logique par sections de 2 500 caractères pour simulation de pages. |
-| **Images** | `.png`, `.jpg`, `.jpeg`, `.webp` | `Pillow` + `pytesseract` | Prétraitement léger (conversion niveaux de gris, contraste adaptatif) puis OCR `tesseract-ocr` configuré en français (`fra`). Si le texte extrait est vide ou illisible (< 15 caractères valides), statut `ready` avec mention *« Image sans texte exploitable (support visuel uniquement) »*. |
+| **Images** | `.png`, `.jpg`, `.jpeg`, `.webp` | `Pillow` + `pytesseract` | Prétraitement léger (conversion niveaux de gris, contraste adaptatif) puis OCR `tesseract-ocr` (`lang='fra+eng'`, comme pour les PDF). Si le texte extrait est vide ou illisible (< 15 caractères valides), statut `ready` avec mention *« Image sans texte exploitable (support visuel uniquement) »*. |
 
 ---
 
@@ -66,6 +66,9 @@ Analyse des 1 500 premiers caractères et du nom de fichier via règles pondér�
 
 ## 4. Hébergement Économique du Worker Python
 
-- **Conteneurisation** : `worker/Dockerfile` léger basé sur `python:3.11-slim` + `tesseract-ocr` + `tesseract-ocr-fra` (~180 Mo).
+- **Conteneurisation** : `worker/Dockerfile` léger basé sur `python:3.11-slim` + `tesseract-ocr` (inclut `eng`) + `tesseract-ocr-fra` (~180 Mo) ; serveur HTTP FastAPI + uvicorn.
+- **Stockage du résultat (ADR-017)** : une ligne `document_pages` par page/diapositive/section ; les numéros de page sont ceux du document source.
+- **Accès base (ADR-014)** : rôle PostgreSQL dédié `acadex_worker` (file `document_extraction`, colonnes d'extraction de `documents`, `document_pages`) ; le fichier est téléchargé depuis Storage avec une URL signée ou la clé de service limitée au bucket.
+- **Mémoire** : traitement page par page (rendu raster et OCR libérés après chaque page) pour rester compatible avec un hébergeur gratuit à mémoire réduite (OPEN-001).
 - **Déploiement compatible budget 0 $** : Déployable sur un service conteneurisé gratuit (ex. Hugging Face Spaces Docker privé ou Render Free Web Service) exposé uniquement sur HTTPS avec authentification obligatoire par en-tête `X-Worker-Secret`.
 - **Mode dégradé garanti** : Si le worker externe est temporairement endormi ou indisponible, les fichiers restent stockés en sécurité dans Supabase Storage et la file PGMQ conserve les tâches en attente sans aucune perte.

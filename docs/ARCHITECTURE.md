@@ -108,8 +108,8 @@ flowchart LR
 1. **Lecture initiale des pages** : Effectuée dans les **React Server Components (RSC)** via les services métier pour un rendu immédiat sans cascade de requêtes côté client.
 2. **Mutations utilisateur** (création d'un chapitre, validation d'une session d'étude, import d'une réponse IA) : Exécutées via **Next.js Server Actions** typées, validées par **Zod**, suivies d'un `revalidatePath` / `revalidateTag` et d'une mise à jour du cache **TanStack Query**.
 3. **Endpoints REST (`src/app/api/**`)** : Réservés aux cas nécessitant un protocole HTTP explicite :
-   - `/api/documents/upload-url` et `/api/documents/[id]/preview`
-   - `/api/cron/automation` (tâches planifiées)
+   - `/api/documents/[id]/preview` et `/api/documents/status` (lecture des statuts d'extraction pour le sondage TanStack Query ; l'URL signée d'upload est fournie par la Server Action `requestDocumentUpload`)
+   - `/api/cron/automation` (tâches planifiées, appelée toutes les heures par GitHub Actions et une fois par jour par Vercel Cron — ADR-024)
    - `/api/webhooks/worker-callback` (notification de fin d'extraction Python)
    - `/api/export/zip` (streaming d'archive ZIP complète)
 
@@ -124,15 +124,15 @@ flowchart LR
 ### 4.3 Accès PostgreSQL avec Drizzle ORM
 - Connexion via le pooler transactionnel Supabase (`DATABASE_URL`, port `6543`, `prepare: false` pour compatibilité PgBouncer) pour le runtime serverless Vercel.
 - Connexion directe (`DIRECT_URL`, port `5432`) utilisée exclusivement par `drizzle-kit` lors des migrations.
-- **Helper de sécurité obligatoire (`src/db/context.ts`)** : Toute méthode de repository requiert un `userId` validé en amont par `requireAuthenticatedUser()`.
+- **Helpers de sécurité obligatoires (`src/db/context.ts`, ADR-014)** : Toute méthode de repository requiert un `userId` validé en amont par `requireOwnerSession()` (requêtes utilisateur) ou `requireSystemContext()` (cron et webhook du worker, secret vérifié en temps constant, renvoie `OWNER_USER_ID`), et filtre chaque requête sur `user_id`. Drizzle se connectant avec le rôle propriétaire, **RLS ne filtre pas ces requêtes** : ce filtrage applicatif est la barrière effective ; RLS protège les accès directs (clé `anon`, PostgREST, Storage).
 
 ### 4.4 Gestion des Files d'Attente (PGMQ) et Tâches Planifiées
 ACADEX utilise deux files PGMQ distinctes dans PostgreSQL :
 
 | Nom de la file PGMQ | Producteur | Consommateur | Fréquence / Déclenchement | Politique d'échec |
 | :--- | :--- | :--- | :--- | :--- |
-| `document_extraction` | Module `documents` lors de la confirmation d'upload | Worker Python externe | Immédiat via webhook HTTP + sondage de secours toutes les 5 min | 3 tentatives max (`vt = 120s`), puis déplacement vers `failed` avec journal d'erreur |
-| `automation_jobs` | Événements métier & Cron horaire | Route Handler `/api/cron/automation` | Toutes les heures (Vercel Cron / GitHub Actions) | 3 tentatives max (`vt = 60s`), idempotence garantie par clé de déduplication |
+| `document_extraction` | Module `documents` lors de la confirmation d'upload | Worker Python externe (rôle `acadex_worker`) | Immédiat via webhook HTTP envoyé par `after()` + rattrapage par le cron horaire (AUTO-R11) | 3 tentatives max (`vt = 120s`), puis déplacement vers `failed` avec journal d'erreur |
+| `automation_jobs` | Événements métier & Cron horaire | Route Handler `/api/cron/automation` | Toutes les heures (GitHub Actions) + secours quotidien (Vercel Cron) | 3 tentatives max (`vt = 60s`), idempotence garantie par clé de déduplication |
 
 ---
 
@@ -156,15 +156,17 @@ acadex/
 │   ├── dependabot.yml                 # Mises à jour automatiques pnpm, pip et GitHub Actions
 │   └── workflows/
 │       ├── ci.yml                     # Lint, typecheck, tests unitaires, build, E2E
+│       ├── automation-cron.yml        # Appel horaire de /api/cron/automation (ADR-024)
 │       └── backup.yml                 # Sauvegarde PostgreSQL chiffrée quotidienne
-├── docs/                              # Documentation technique de référence (16 fichiers)
+├── docs/                              # Documentation technique de référence (documents racine + annexes cahier-des-charges/)
 ├── scripts/
 │   ├── seed-owner.ts                  # Provisionnement initial du propriétaire unique
 │   └── verify-rls.ts                  # Vérification automatisée des politiques RLS
 ├── src/
 │   ├── app/                           # Next.js App Router (Routes, Layouts, API)
 │   │   ├── (auth)/
-│   │   │   └── login/page.tsx         # Page de connexion privée (inscription désactivée)
+│   │   │   └── login/                 # Connexion privée (inscription désactivée), reset/, update-password/
+│   │   ├── auth/callback/route.ts     # Échange du code des liens de réinitialisation (CAM-12)
 │   │   ├── (workspace)/               # Routes protégées par session propriétaire
 │   │   │   ├── layout.tsx             # Shell Obsidian Champagne (Sidebar + BottomNav)
 │   │   │   ├── page.tsx               # Module 1 : Dashboard
@@ -179,6 +181,7 @@ acadex/
 │   │   ├── api/
 │   │   │   ├── health/route.ts
 │   │   │   ├── documents/[id]/preview/route.ts
+│   │   │   ├── documents/status/route.ts
 │   │   │   ├── webhooks/worker-callback/route.ts
 │   │   │   ├── cron/automation/route.ts
 │   │   │   ├── export/zip/route.ts
@@ -191,8 +194,9 @@ acadex/
 │   │   └── layout/                    # Navigation responsive, bandeaux d'alerte, thème
 │   ├── db/
 │   │   ├── index.ts                   # Client Drizzle (Pooler transactionnel)
-│   │   ├── context.ts                 # Garde-fou requireOwnerSession()
+│   │   ├── context.ts                 # Garde-fous requireOwnerSession() et requireSystemContext() (ADR-014)
 │   │   ├── schema/                    # Définitions des tables Drizzle par domaine
+│   │   ├── sql/                       # SQL manuel versionné : RLS, FTS french_unaccent, PGMQ, triggers, rôle worker
 │   │   └── migrations/                # Migrations SQL générées par drizzle-kit
 │   ├── lib/                           # Utilitaires transverses (Supabase SSR, erreurs, logger, dates)
 │   ├── modules/                       # Domaines métier isolés (Modular Monolith)
@@ -207,7 +211,7 @@ acadex/
 │   └── middleware.ts                  # Rafraîchissement session Supabase + verrouillage OWNER_USER_ID
 ├── worker/                            # Service Python dédié à l'extraction documentaire
 │   ├── Dockerfile
-│   ├── requirements.txt               # pymupdf, python-docx, python-pptx, pytesseract, pillow, psycopg
+│   ├── requirements.txt               # fastapi, uvicorn, pymupdf, python-docx, python-pptx, pytesseract, pillow, psycopg, charset-normalizer
 │   ├── main.py                        # Endpoint HTTP sécurisé + boucle consommateur PGMQ
 │   ├── extractors.py                  # Extracteurs spécialisés PDF/OCR, DOCX, PPTX, TXT, Images
 │   ├── classifier.py                  # Détection du type de document & suggestion de chapitre

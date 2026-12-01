@@ -39,18 +39,22 @@ Validations : chaque contrat valide ses entrées par un schéma Zod partagé cli
 | ESR-08 | `last_viewed_at` sur `documents`, `notes`, `lessons` | « Derniers éléments consultés » au sens strict (PRD FR-DASH-04) — ECART-11 | P2 | 3 colonnes |
 | ESR-09 | Configuration de recherche `french_unaccent` (dictionnaire `unaccent` + `french_stem`) utilisée par les colonnes générées `search_vector` | Recherche insensible aux accents (FR-SRCH-003) — ECART-05 | P0 | Migration SQL |
 | ESR-10 | Table `task_chapters` (`task_id`, `chapter_id`, PK composée) | Examen multi-chapitres (FR-PLAN-017) | P1 | Nouvelle table |
-| ESR-11 | Table `document_pages` (`document_id`, `page`, `text`, `search_vector`) | Recherche paginée à grande échelle, contournement de la limite `tsvector` (FR-DOC-021) — ECART-07 | P1 | Nouvelle table |
+| ESR-11 | Table `document_pages` (`document_id`, `page`, `text`, `search_vector`) | Recherche paginée à grande échelle, contournement de la limite `tsvector` (FR-DOC-021) — ECART-07 | P0 (ADR-017) | Nouvelle table |
 | ESR-12 | Contrainte unique `(schedule_slot_id, original_date)` sur `schedule_exceptions` | BR-062 | P0 | Index unique |
 | ESR-13 | Table `progress_snapshots` (`chapter_id`, `snapshot_date`, `mastery_pct`) | Courbe d'évolution (FR-PROG-011) | P1 | Nouvelle table |
 | ESR-14 | Table `automation_settings` (`user_id`, `rule_code`, `enabled`) | Activer/désactiver une règle (FR-AUTO-010) | P1 | Nouvelle table |
-| ESR-15 | `ai_responses.context_excerpts_json jsonb` (extraits fournis au prompt) | Vérification des citations (FR-AI-009) — ECART-12 | P0 (si option retenue) | 1 colonne |
+| ESR-15 | `ai_responses.context_excerpts_json jsonb` (extraits fournis au prompt) | Vérification des citations (FR-AI-009) — ECART-12 | P0 (ADR-020) | 1 colonne |
 | ESR-16 | Index uniques fonctionnels (sur `lower(unaccent(name))`) pour BR-016 | Unicité des noms | P0 | Index (nécessite une fonction `unaccent` immuable) |
+
+**Statut au 01/12/2026 (ADR-023)** : ESR-01 (valeur `read`, ADR-018), ESR-02, -03, -04, -07 (fenêtre d'étude), -09, -11 (promue P0, ADR-017), -12, -15 (ADR-020) et -16 sont **intégrées à DATABASE_SCHEMA v1.1**. ESR-05, -06, -07 (volet notifications), -08, -10, -13, -14 restent différées (P1/P2).
 
 Toute ESR doit respecter les conventions de DATABASE_SCHEMA §1 (`id`, `user_id`, horodatages, RLS `auth.uid() = user_id`).
 
 ## 3. Contrats API manquants (CAM)
 
 Format de retour : `ActionResult<T>` (API_SPECIFICATION §1).
+
+**Statut au 01/12/2026** : CAM-03, CAM-11 (contrats P0) et CAM-12 sont **spécifiés** dans API_SPECIFICATION §2.6–2.8 ; la lecture de statut de CAM-04 est spécifiée (`GET /api/documents/status`). Les autres CAM sont à spécifier au début de leur phase (IMPLEMENTATION_PLAN).
 
 | ID | Module | Contrats à spécifier | Exigences |
 | :--- | :--- | :--- | :--- |
@@ -74,7 +78,7 @@ Format de retour : `ActionResult<T>` (API_SPECIFICATION §1).
 | **Visiteur anonyme** | Aucune | `/login`, flux de réinitialisation, `GET /api/health` | Toute autre route ; toute table (`anon` révoqué) |
 | **Propriétaire** (`OWNER`) | Session Supabase, `user.id = OWNER_USER_ID` | Toutes les fonctionnalités sur ses propres données | Accéder à des données d'un autre `user_id` ; forcer « Maîtrisé » ; contourner les approbations du système (les siennes valent décision) |
 | **Utilisateur authentifié non propriétaire** | Session valide, id ≠ `OWNER_USER_ID` | Se déconnecter | Tout le reste (403) |
-| **Worker Python** | `X-Worker-Secret` (entrant) ; `SUPABASE_SERVICE_ROLE_KEY` + `DATABASE_URL` (sortant) | Lire la file `document_extraction`, télécharger le fichier concerné, écrire texte/pages/type/suggestion/statut du document, appeler `worker-callback` | Modifier `subject_id`/`chapter_id`/`classification_confirmed` (BR-035) ; lire d'autres tables que `documents`, `subjects`, `chapters` du semestre courant |
+| **Worker Python** | `X-Worker-Secret` (entrant) ; rôle PostgreSQL dédié `acadex_worker` (`WORKER_DATABASE_URL`) + accès Storage en lecture au bucket (sortant) — ADR-014 | Lire la file `document_extraction`, télécharger le fichier concerné, écrire texte/pages/type/suggestion/statut du document, appeler `worker-callback` | Modifier `subject_id`/`chapter_id`/`classification_confirmed` (BR-035) ; lire d'autres tables que `documents`, `subjects`, `chapters` du semestre courant |
 | **Ordonnanceur (cron)** | `Authorization: Bearer CRON_SECRET` | Exécuter `/api/cron/automation` | Toute autre route |
 | **Workflow de sauvegarde** | Secret `DIRECT_URL` + passphrase GPG (GitHub Actions) | `pg_dump` en lecture | Écrire en base |
 

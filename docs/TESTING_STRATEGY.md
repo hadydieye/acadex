@@ -39,14 +39,14 @@ Les règles métier déterministes doivent atteindre **≥ 85 % de couverture** 
   - Vérification de l'indexation `search_vector` en français (gestion des accents : *« algèbre »* trouve *« algebre »*).
 - **Worker Python (`pytest`)** :
   - Fixtures de test réelles : `sample.pdf` (texte), `scanned.pdf` (image OCR), `cours.docx`, `slides.pptx`, `tableau.png`.
-  - Vérification de la conservation exacte des numéros de pages/slides dans `structured_pages`.
+  - Vérification de la conservation exacte des numéros de pages/slides dans `document_pages`.
   - Vérification du score de suggestion de matière/chapitre.
 
 ---
 
 ## 4. Tests End-to-End (Playwright)
 
-Scénarios exécutés automatiquement sur Chromium (Desktop `1440x900`) et Mobile Safari/Chrome (`390x844`) :
+Scénarios exécutés automatiquement sur Desktop (`1440x900`), Tablette (`820x1180`, ECART-19) et Mobile (`390x844`), navigateurs Chromium, Firefox et WebKit (la matrice complète tourne sur `develop`/`main`, un sous-ensemble Chromium sur les autres branches pour maîtriser le budget de minutes CI) :
 1. **E2E-01 — Authentification & Protection** : Redirection vers `/login` si non connecté ; connexion propriétaire réussie ; rejet d'inscription.
 2. **E2E-02 — Hiérarchie Académique** : Création Année → Semestre → Matière → Chapitre → Leçon et sauvegarde d'une note Tiptap.
 3. **E2E-03 — Cycle Documentaire** : Upload d'un fichier TXT/PDF, attente du statut `ready`, validation de la suggestion de classement et recherche plein texte retrouvant un mot-clé interne.

@@ -8,6 +8,8 @@
 
 ## 1. Écarts et contradictions détectés
 
+> Les colonnes « Position provisoire » et « Décision requise » reflètent l'état initial (v1.0). L'état de résolution au 01/12/2026 figure au §5.
+
 | ID | Documents concernés | Constat | Position provisoire du cahier des charges | Décision requise |
 | :--- | :--- | :--- | :--- | :--- |
 | ECART-01 | Mission §5.6, PRD FR-ACAD-03 / FR-PROG-02, DATABASE_SCHEMA §3.5 | La mission exige 5 états (Non commencé, En cours, Lu, À réviser, Maîtrisé) ; le schéma n'en autorise que 4 (`not_started`, `in_progress`, `reviewed`, `mastered`). | `reviewed` est affiché « Lu » ; ajout de `to_review` (ESR-01). | OPEN-006 : garder `reviewed` ou renommer en `read` |
@@ -87,3 +89,34 @@ Les seuils marqués « H » dans [EXIGENCES_NON_FONCTIONNELLES](./EXIGENCES_NON_
 | OPEN-009 | Validation des hypothèses de seuils (H-12, BR-067, BR-084, M05 §4) | Valeurs proposées / autres | Valeurs proposées, révisables après 4 semaines d'usage | Phases 4–6 |
 | OPEN-010 | Quota de stockage et politique pour les gros documents | 950 Mo + troncature d'index / autre | Valeurs proposées | Phase 3 |
 | OPEN-011 | Extensions de schéma ESR-01 à ESR-16 | Accepter / reporter | Accepter les ESR P0 avant la migration initiale | Phase 1 |
+| OPEN-012 (audit) | Sauvegarde automatique des fichiers Storage | Copie chiffrée périodique du bucket hors GitHub Artifacts / export ZIP manuel assumé | Copie chiffrée périodique | Avant 1.0.0 |
+| OPEN-013 (audit) | Visibilité du dépôt GitHub | Privé (2 000 min/mois d'Actions) / public | Selon la confidentialité souhaitée du code ; budgéter les minutes si privé | Mise en place de la CI |
+
+## 5. Résolutions du 01/12/2026
+
+Décisions du propriétaire consignées dans [DECISIONS §3](../DECISIONS.md) (ADR-012 à ADR-025), à la suite de l'audit [AUDIT_REPORT](../AUDIT_REPORT.md).
+
+| Élément | Résolution | Référence |
+| :--- | :--- | :--- |
+| ECART-01, OPEN-006 | 5 états ; valeur `read` (« Lu ») et `to_review` | ADR-018 |
+| ECART-02, ECART-20, OPEN-004, OPEN-005, H-12 | Poids 20/35/35/10 (F = rétention des flashcards), renormalisation, réussite ≥ 60 %, « Maîtrisé » ≥ 80 % fixe | ADR-019 |
+| ECART-03 | Cron horaire GitHub Actions + secours quotidien Vercel ; `automation-cron.yml` ajouté à DEVOPS | ADR-024 |
+| ECART-04 | DEVOPS corrigé : pas de sauvegarde native sur le plan gratuit ; sauvegarde des fichiers → OPEN-012 | DEVOPS §5 |
+| ECART-05 | Configuration FTS `french_unaccent` | ADR-017, ESR-09 |
+| ECART-06 | Route `/api/documents/upload-url` retirée d'ARCHITECTURE | ARCHITECTURE §4.1 |
+| ECART-07, OPEN-010 (index) | `document_pages` en P0, stockage unique du texte ; quota 950 Mo reste à confirmer (OPEN-010) | ADR-017 |
+| ECART-08 | Inchangé : export sans documents P0, export complet à mesurer | FR-SET-009 |
+| ECART-09, OPEN-008 | Inchangé (P1) | — |
+| ECART-12, OPEN-007 | Colonne `context_excerpts_json` | ADR-020, ESR-15 |
+| ECART-13 | Tokens d'état et tokens shadcn ajoutés, contrastes corrigés | ADR-021 |
+| ECART-14 | Bibliothèques inscrites (liste étendue) | ADR-016, DECISIONS §4 |
+| ECART-15 | Nom unique `requireOwnerSession()` + `requireSystemContext()` | ADR-014 |
+| ECART-16 | File `document_extraction` (TRD corrigé) | TRD §2.1 |
+| ECART-17 | Inchangé : deux seuils de latence ; hébergeur → OPEN-001 | NFR-PERF-006 |
+| ECART-18 | `user_id` référence `profiles.id` | DATABASE_SCHEMA §1 |
+| ECART-19 | Projet Playwright tablette ajouté | TESTING_STRATEGY §4 |
+| ECART-10, -11, -21, -22, -23 | Positions provisoires du cahier des charges validées (ADR-012) | ADR-012 |
+| OPEN-011 | ESR P0 intégrées à DATABASE_SCHEMA v1.1 | ADR-023 |
+| Ordre des phases | Noyau `progress` en Phase 2 ; notifications et cron minimal en Phase 3 | ADR-025 |
+
+Restent ouverts : OPEN-001, OPEN-002, OPEN-003, OPEN-008, OPEN-009, OPEN-010 (quota), ainsi que les nouveaux OPEN-012 (sauvegarde des fichiers) et OPEN-013 (visibilité du dépôt) — voir [DECISIONS §5](../DECISIONS.md).

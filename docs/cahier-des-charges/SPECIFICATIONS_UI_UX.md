@@ -147,4 +147,4 @@ Vérifiés par revue manuelle et captures Playwright (comparaison visuelle sur l
 - Halo Aurora uniquement sur l'en-tête du Dashboard ; verre dépoli uniquement Topbar et barre mobile.
 - Icônes Lucide uniquement, 16/20/24 px.
 
-> Remarque : DESIGN_SYSTEM ne définit pas de token pour la couleur *information* en variable CSS (`--info`) ni pour les états *succès/avertissement/danger* ; ils sont donnés en hexadécimal. Leur déclaration en variables (`--success`, `--warning`, `--danger`, `--info`) est requise pour appliquer la règle « tokens uniquement » (ECART-13).
+> Les tokens d'état (`--success`, `--warning`, `--danger`, `--info`) et les tokens shadcn/ui complémentaires (`--primary-foreground`, `--input`, `--ring`…) sont définis dans DESIGN_SYSTEM §2 (ECART-13 résolu, ADR-021).

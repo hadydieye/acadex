@@ -36,12 +36,14 @@ Ce dépôt documentaire constitue la **source de vérité unique** destinée aux
 | [IMPLEMENTATION_PLAN.md](./IMPLEMENTATION_PLAN.md) | Roadmap d'implémentation incrémentale en 6 phases avec dépendances, livrables et critères d'acceptation | Tech Lead, Agents IA |
 | [DECISIONS.md](./DECISIONS.md) | Registre des décisions d'architecture (ADR), choix déduits et points ouverts nécessitant validation | Tous les intervenants |
 | [ENVIRONMENT_VARIABLES.md](./ENVIRONMENT_VARIABLES.md) | Catalogue exhaustif des variables d'environnement, secrets, portées et modèle `.env.example` | DevOps, Full-Stack |
+| [AUDIT_REPORT.md](./AUDIT_REPORT.md) | Audit documentaire du 01/12/2026 : incohérences, risques, dépendances, points bloquants et proposition de structure du dépôt | Tech Lead, Agents IA |
 
 ---
 
 ## Règles d'Or pour les Agents d'Implémentation
 
-1. **Respect strict de la stack** : Aucune bibliothèque non listée dans [TRD.md](./TRD.md) ne doit être ajoutée sans inscription préalable dans [DECISIONS.md](./DECISIONS.md).
+0. **Préséance documentaire (ADR-012)** : en cas de contradiction, l'ordre est : [DECISIONS.md](./DECISIONS.md) > [CAHIER_DES_CHARGES.md](./CAHIER_DES_CHARGES.md) et ses annexes > documents techniques > [PRD.md](./PRD.md) et [PROJECT_OVERVIEW.md](./PROJECT_OVERVIEW.md).
+1. **Respect strict de la stack** : Aucune bibliothèque non listée dans [TRD.md](./TRD.md) ou dans [DECISIONS.md §4](./DECISIONS.md) ne doit être ajoutée sans inscription préalable dans [DECISIONS.md](./DECISIONS.md). Les versions majeures sont figées (ADR-015).
 2. **Séparation des couches** : Les composants React (`src/app` et `src/components`) ne requêtent jamais directement PostgreSQL ou Drizzle ; ils passent exclusivement par les *Server Actions*, *Route Handlers* ou hooks *TanStack Query*.
-3. **Sécurité par défaut** : Toute mutation serveur valide ses entrées avec **Zod** et s'appuie sur **Supabase Auth + Row-Level Security (RLS)**.
+3. **Sécurité par défaut** : Toute mutation serveur valide ses entrées avec **Zod**, appelle `requireOwnerSession()` (ou `requireSystemContext()` pour le cron et le worker) et filtre chaque requête Drizzle par `user_id` ; RLS protège les accès directs (ADR-014).
 4. **Résilience IA & Automatisations** : L'application doit fonctionner à 100 % sans connexion à une API LLM payante. Les automatisations critiques reposent sur des règles déterministes PostgreSQL/TypeScript.

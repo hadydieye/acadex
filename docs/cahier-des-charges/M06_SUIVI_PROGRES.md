@@ -22,8 +22,8 @@ Mesurer la **maîtrise réelle**, pas l'impression de maîtrise. Avoir lu un cha
 | :--- | :--- | :--- | :--- |
 | **Non commencé** | `not_started` | Aucune leçon lue, aucune note, aucune session terminée, aucune tentative | Neutre |
 | **En cours** | `in_progress` | Au moins une activité, mais toutes les leçons ne sont pas lues | Information |
-| **Lu** | `reviewed` (actuel) → `read` (proposé) | Toutes les leçons du chapitre (≥ 1) sont lues, ou l'utilisateur a marqué le chapitre comme lu ; conditions de maîtrise non remplies | Secondaire (champagne) |
-| **À réviser** | `to_review` (**absent du schéma**, ECART-01) | Voir §4.3 | Avertissement |
+| **Lu** | `read` (ADR-018) | Toutes les leçons du chapitre (≥ 1) sont lues, ou l'utilisateur a marqué le chapitre comme lu ; conditions de maîtrise non remplies | Secondaire (champagne) |
+| **À réviser** | `to_review` (ADR-018) | Voir §4.3 | Avertissement |
 | **Maîtrisé** | `mastered` | Maîtrise ≥ 80 % **et** au moins une validation pratique réussie (BR-082) | Succès |
 
 ## 4. Règles de calcul
@@ -40,7 +40,7 @@ Les poids proviennent de PRD FR-PROG-01 / OPEN-004 et sont centralisés dans la 
 
 ### 4.2 Score de maîtrise M (BR-081)
 1. Une composante est **disponible** si elle a au moins une donnée (E : ≥ 1 tentative d'exercice ; Q : ≥ 1 tentative de quiz ; F : ≥ 1 révision ; S : toujours disponible).
-2. `M_brut = Σ(poids × valeur) / Σ(poids)` sur les composantes disponibles (renormalisation — **recommandation R-03 à valider**, alternative : composantes absentes comptées à 0).
+2. `M_brut = Σ(poids × valeur) / Σ(poids)` sur les composantes disponibles (renormalisation — **validée, ADR-019**).
 3. **Plafond de lecture** (BR-080) : si aucune tentative d'exercice ou de quiz n'existe (`has_practical_validation = false`), `M = min(M_brut, 40)`.
 4. Arrondi à 2 décimales en base, affichage en entier.
 
@@ -95,7 +95,7 @@ La maîtrise n'est pas calculée par leçon (unité de maîtrise = chapitre, DAT
 | FR-PROG-011 | Courbe d'évolution de la maîtrise dans le temps (instantanés quotidiens). | P1 | — ESR-13 |
 
 ## 6. Données et contrats
-- `progress_records` (existant) ; `chapters.status` (valeurs à étendre, ECART-01) ; `assessment_attempts` (ESR-02) ; marqueur « à réviser manuel » et date de marquage (ESR-01 : `chapters.status_override` + `status_override_at`).
+- `progress_records` (composantes NULL = indisponibles, `has_successful_attempt`) ; `chapters.status` à 5 valeurs (ADR-018) ; `assessment_attempts` (ESR-02) ; forçage manuel et date (`chapters.status_override` + `status_override_at`, ESR-01) — tous intégrés à DATABASE_SCHEMA v1.1.
 - Actions : `updateSelfRating` (existant). **Manquantes** : `setChapterStatusOverride`, service `recomputeChapterProgress(chapterId)` appelé par les autres modules (interface publique du module, ARCHITECTURE §1) — CAM-08.
 - Règles : BR-080 à BR-087.
 

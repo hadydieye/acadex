@@ -26,19 +26,72 @@ Ce document distingue explicitement :
 | :--- | :--- | :--- | :--- |
 | **ADR-007** | Vercel ne supporte pas les binaires Tesseract OCR ni un worker Python persistant | **Déploiement d'un Worker Python léger séparé** (Docker `python:3.11-slim` + Tesseract `fra`) couplé via PGMQ et webhook HTTP | Permet d'exécuter `pymupdf`, `python-docx`, `python-pptx` et `pytesseract` gratuitement sans alourdir le bundle Next.js. |
 | **ADR-008** | PGMQ stocke des messages mais ne déclenche pas de code seul | **Couplage Webhook immédiat + Cron horaire** (`/api/cron/automation`) | Garantit à la fois la réactivité lors de l'upload d'un document et la fiabilité de rattrapage en cas de redémarrage du worker. |
-| **ADR-009** | Drizzle contourne RLS si connecté avec le rôle propriétaire PostgreSQL | **Double barrière** : RLS activé pour les rôles Supabase (`anon` révoqué, `authenticated` filtré sur `auth.uid()`) + wrapper serveur obligatoire `requireOwnerSession()` dans Drizzle | Garantit l'étanchéité totale des données même en cas d'erreur sur une couche. |
+| **ADR-009** | Drizzle contourne RLS si connecté avec le rôle propriétaire PostgreSQL | **Double barrière** : RLS activé pour les rôles Supabase (`anon` révoqué, `authenticated` filtré sur `auth.uid()`) + wrapper serveur obligatoire `requireOwnerSession()` dans Drizzle — **mise en œuvre précisée par ADR-014** | Garantit l'étanchéité totale des données même en cas d'erreur sur une couche. |
 | **ADR-010** | Besoin de citer les numéros de pages/slides dans l'Assistant IA | Stockage d'un tableau JSONB `structured_pages` (`[{ page, text }]`) lors de l'extraction Python | Permet d'associer chaque extrait FTS à sa page exacte dans le document source. |
 | **ADR-011** | Gestion des reports de cours UGANC et changements de groupes sans perdre l'emploi du temps type | Séparation en deux tables : `schedule_slots` (grille hebdomadaire récurrente) et `schedule_exceptions` (dérogations datées) | Préserve l'historique réel des cours tenus tout en permettant le recalcul dynamique des créneaux libres. |
 
 ---
 
-## 3. Points Ouverts Nécessitant une Validation
+## 3. Décisions du propriétaire du 01/12/2026 (issues de l'audit — `AUDIT_REPORT.md`)
 
-Ces éléments n'affectent pas la structure du code mais doivent être arbitrés par le propriétaire avant le déploiement en production :
+Décisions prises par le propriétaire après l'audit documentaire. Elles sont **figées** au même titre que le §1 et ne remplacent aucune décision antérieure : elles précisent leur mise en œuvre ou tranchent des points ouverts.
 
-| ID | Point ouvert | Options envisageables | Impact |
+| ID | Décision | Justification & Impact | Constats résolus |
 | :--- | :--- | :--- | :--- |
-| **OPEN-001** | **Choix de l'hébergeur gratuit pour le Worker Python** | Option A : Hugging Face Spaces (SDK Docker privé gratuit)<br>Option B : Render Free Web Service (réveillé par le webhook Next.js) | Détermine uniquement l'URL `PYTHON_WORKER_URL` ; le code du conteneur Docker reste identique. |
-| **OPEN-002** | **Activation d'une clé API IA gratuite optionnelle** | Option A : Rester 100 % en mode *Pont Manuel ChatGPT/Gemini*<br>Option B : Ajouter une clé Google AI Studio (Gemini Flash Free Tier) ou Groq | Optionnel ; configurable à chaud dans l'écran *Paramètres* sans redéploiement. |
-| **OPEN-003** | **Domaine d'envoi pour les emails Resend** | Option A : Utiliser le domaine sandbox Resend (`onboarding@resend.dev`) vers l'adresse personnelle du propriétaire<br>Option B : Configurer un domaine personnalisé DNS | L'option A suffit largement pour un usage mono-utilisateur à budget nul. |
-| **OPEN-004** | **Barème exact de pondération de maîtrise** | Répartition proposée : 20 % auto-évaluation, 35 % exercices, 35 % quiz, 10 % flashcards | Paramétrable dans une constante unique `MASTERY_WEIGHTS` du module `progress`. |
+| **ADR-012** | **Ordre de préséance documentaire** : (1) DECISIONS (ADR) > (2) Cahier des charges v1.1 validé et ses annexes > (3) documents techniques (`TRD`, `ARCHITECTURE`, `DATABASE_SCHEMA`, `API_SPECIFICATION`, `SECURITY`, `DEVOPS`, etc.) > (4) `PRD`, `PROJECT_OVERVIEW`. | Un agent sait quel document l'emporte. Les reclassements de priorité du cahier des charges sont validés : API IA gratuite (P1), e-mails d'examen (P1), installation PWA (P1), Sentry (P1), sauvegarde serveur immédiate (P2) ; mode Extraits, export sans documents et brouillons locaux sont P0. | AUD-C04 |
+| **ADR-013** | **Racine du dépôt** : le dépôt Git `acadex/` contient `docs/` à sa racine ; branches `main` (production) et `develop` (intégration). | Conforme à ARCHITECTURE §6 ; les chemins des scripts (`docs/cahier-des-charges/outils/…`) fonctionnent depuis la racine. | AUD-C05 |
+| **ADR-014** | **Stratégie d'accès aux données (option A)**. (1) Drizzle se connecte côté serveur avec le rôle propriétaire de la base (`DATABASE_URL`) : **RLS ne filtre pas ces requêtes**. (2) La barrière applicative effective est `requireOwnerSession()` (nom unique) + filtre `user_id` obligatoire dans chaque repository. (3) RLS activé et forcé sur toutes les tables, `anon` révoqué, politiques `auth.uid() = user_id` : protège les accès directs (clé `anon`, PostgREST, Storage). (4) Les traitements sans session (cron, webhook du worker) passent par un **contexte système** unique `requireSystemContext()` qui vérifie le secret en temps constant et renvoie `OWNER_USER_ID`. (5) La clé `service_role` n'est utilisée que par : suppression du compte, purge Storage (AUTO-R13), lecture des fichiers pour l'export ZIP, provisionnement (`seed-owner`). (6) Le worker utilise un **rôle PostgreSQL dédié** (`acadex_worker`) limité à la file `document_extraction` et aux colonnes d'extraction de `documents`, + lecture de `subjects`/`chapters`. | Rend ADR-009 exécutable et vérifiable ; le contrôle d'accès ne dépend plus d'un comportement implicite de RLS. | AUD-C01, ECART-15 |
+| **ADR-015** | **Runtime et versions figées** : Node.js **22 LTS** (remplace Node 20, en fin de vie depuis le 30/04/2026) ; versions majeures du TRD confirmées et figées en versions exactes : Next.js 15, React 19, TypeScript 5, pnpm 9, Tailwind CSS 3.4, Tiptap 2, Zod 3, React Hook Form 7, TanStack Query 5, Recharts 2, FullCalendar 6, date-fns 4, Drizzle ORM (version 0.x figée à l'installation). Python 3.11. | Évite la dérive vers des majeures non documentées (Next 16, Tailwind 4, Tiptap 3, Zod 4, Recharts 3) ; toute montée de version majeure exige une nouvelle ADR. | AUD-I05 |
+| **ADR-016** | **Bibliothèques complémentaires autorisées** (règle d'or n°1) : voir §4. | Besoins avérés par des exigences P0/P1. | AUD-I04, ECART-14 |
+| **ADR-017** | **Index plein texte par page en P0** : table `document_pages` (ESR-11) avec `search_vector` par page, **stockage unique du texte extrait** (réalise ADR-010 sous forme de table : les colonnes `documents.extracted_text` et `documents.structured_pages` ne sont pas créées) ; `documents.search_vector` n'indexe plus que le titre. Configuration FTS `french_unaccent` (ESR-09). | Recherche avec numéro de page, extraits IA paginés, contournement de la limite de 1 Mo d'un `tsvector`, économie de la base de 500 Mo. | AUD-I02, ECART-05, ECART-07 |
+| **ADR-018** | **Cinq états de chapitre** : `not_started`, `in_progress`, `read` (affiché « Lu », remplace `reviewed`), `to_review` (« À réviser »), `mastered` (« Maîtrisé ») ; forçage manuel via `status_override` (jamais `mastered`). | Lisibilité ; aucune migration existante à reprendre. | ECART-01, OPEN-006 |
+| **ADR-019** | **Calcul de la maîtrise** : poids 20 % auto-évaluation / 35 % exercices / 35 % quiz / 10 % rétention des flashcards (`MASTERY_WEIGHTS`) ; moyenne **renormalisée sur les composantes disponibles** ; plafond de 40 % sans validation pratique (ADR-006) ; tentative réussie = score ≥ 60 % ; « Maîtrisé » = M ≥ 80 % (seuil fixe) et ≥ 1 tentative réussie ; l'objectif par matière sert aux alertes et au planificateur. | Règle unique, testable (M06 §4). | ECART-02, ECART-20, OPEN-004, OPEN-005, H-12 |
+| **ADR-020** | **Citations vérifiables** : extraits numérotés `[S1]…[Sn]` dans le prompt ; les extraits fournis sont conservés dans `ai_responses.context_excerpts_json` (ESR-15). | Vérification déterministe des citations après coup. | ECART-12, OPEN-007 |
+| **ADR-021** | **Accessibilité du design system** : teintes ajustées pour atteindre WCAG 2.1 AA et jeu complet de tokens shadcn/ui + tokens d'état (voir DESIGN_SYSTEM §2). L'identité *Obsidian Champagne* (ADR-003) est conservée. | Conformité NFR-A11Y-002. | AUD-I09, ECART-13 |
+| **ADR-022** | **E-mails d'authentification via Resend en SMTP** de Supabase Auth (palier gratuit, expéditeur sandbox au départ, cf. OPEN-003). | La réinitialisation du mot de passe (P0) n'est pas fiable avec le service e-mail intégré de Supabase. | AUD-I10 |
+| **ADR-023** | **Extensions de schéma P0 acceptées** : ESR-01, -02, -03, -04, -07 (fenêtre d'étude), -09, -11, -12, -15, -16, intégrées à DATABASE_SCHEMA avant la migration initiale ; ESR P1/P2 restent différées. | Migration initiale complète. | OPEN-011, AUD-C02 |
+| **ADR-024** | **Ordonnancement** : cron horaire par GitHub Actions (`automation-cron.yml`) + cron Vercel quotidien de secours ; réveil du worker après réponse via `after()` de Next.js (jamais un appel non attendu). | Respect du plan Vercel Hobby ; maintien de l'activité Supabase. | ECART-03, AUD-I06 |
+| **ADR-025** | **Ordre d'implémentation révisé** : le noyau de calcul `progress` est livré en Phase 2 ; `notifications` et le cron minimal (règles de maintenance) en Phase 3 (voir IMPLEMENTATION_PLAN). | Dépendances réelles entre modules. | AUD-I01 |
+
+---
+
+## 4. Bibliothèques complémentaires autorisées (ADR-016)
+
+Versions exactes figées dans `package.json` / `requirements.txt` à l'installation, compatibles avec ADR-015.
+
+| Domaine | Bibliothèque | Besoin couvert |
+| :--- | :--- | :--- |
+| Accès base | `postgres` (postgres.js) | Pilote de Drizzle (`prepare: false` pour le pooler) |
+| Formules | `katex` + extension mathématique Tiptap | H-07 (notes, questions, flashcards) |
+| Recherche / commandes | `cmdk` | Palette de recherche (SCR-SRCH-01) |
+| Notifications UI | `sonner` | Toasts |
+| Tableaux | `@tanstack/react-table` | `DataTable` |
+| PWA (P1) | `@serwist/next` | Manifeste et Service Worker |
+| Aperçu PDF | `pdfjs-dist` (ou `react-pdf`) | FR-DOC-011 sur mobile, navigation par page |
+| Markdown | `react-markdown`, `remark-gfm`, `remark-math`, `rehype-katex`, `rehype-sanitize` | Rendu assaini des notes et réponses IA (NFR-SEC-008) |
+| Conversion Tiptap ↔ Markdown | Extension Markdown pour Tiptap 2 | `content_markdown`, FR-AI-012 |
+| Fuseaux horaires | `@date-fns/tz` | BR-112 |
+| Glisser-déposer | `@dnd-kit/core`, `@dnd-kit/sortable` | Réordonnancement accessible (FR-ACAD-006) |
+| Archive ZIP | `archiver` | Export en flux (FR-SET-008) |
+| Isolation serveur | `server-only` | Interdire l'import du code serveur côté client |
+| Thème | `next-themes` | Thème sans flash (FR-SET-003) |
+| Outillage | `@commitlint/cli`, `@commitlint/config-conventional`, `typescript-eslint`, `eslint-config-next`, `prettier-plugin-tailwindcss`, `@vitest/coverage-v8`, `@axe-core/playwright`, `@lhci/cli`, `tsx` | Qualité, tests, accessibilité, performance, scripts |
+| Sécurité CI | `gitleaks` (action), `pnpm audit`, `pip-audit` | NFR-SEC-006, NFR-SEC-013 |
+| Worker Python | `fastapi`, `uvicorn`, `charset-normalizer` ; dev : `pytest`, `ruff`, `pip-audit` | Serveur HTTP, détection d'encodage, tests |
+
+---
+
+## 5. Points Ouverts Nécessitant une Validation
+
+Points restant ouverts après le 01/12/2026. Ils ne bloquent pas la Phase 1.
+
+| ID | Point ouvert | Options envisageables | Impact | Bloquant pour |
+| :--- | :--- | :--- | :--- | :--- |
+| **OPEN-001** | **Choix de l'hébergeur gratuit pour le Worker Python** | Option A : Hugging Face Spaces (Docker privé, mémoire confortable, jeton d'accès requis, réveil plus lent)<br>Option B : Render Free Web Service (512 Mo de RAM, veille après 15 min) | Détermine `PYTHON_WORKER_URL` et l'éventuel `PYTHON_WORKER_ACCESS_TOKEN` ; le code du conteneur reste identique. | Phase 3 (déploiement) |
+| **OPEN-002** | **Activation d'une clé API IA gratuite optionnelle** | Option A : Rester 100 % en mode *Pont Manuel ChatGPT/Gemini*<br>Option B : Ajouter une clé Google AI Studio (Gemini Free Tier) ou Groq | Optionnel (P1, ADR-012). | P1 |
+| **OPEN-003** | **Domaine d'envoi pour les emails Resend** | Option A : Domaine sandbox Resend (`onboarding@resend.dev`) vers l'adresse personnelle du propriétaire<br>Option B : Domaine personnalisé DNS (payant) | L'option A suffit pour un usage mono-utilisateur à budget nul ; utilisée aussi par ADR-022. | P1 |
+| **OPEN-008** | **Emplacement des clés IA gratuites** | Variables d'environnement serveur (recommandé) / base chiffrée | Lié à OPEN-002. | P1 |
+| **OPEN-009** | **Validation des seuils hypothétiques** (BR-067, BR-084, coefficients M05 §4) | Valeurs proposées, révisables après 4 semaines d'usage | Constantes centralisées. | Phases 4–6 |
+| **OPEN-010** | **Quota de stockage applicatif** | 950 Mo (`STORAGE_QUOTA_BYTES`) / autre | La politique d'index est tranchée par ADR-017. | Phase 3 |
+| **OPEN-012** | **Sauvegarde automatique des fichiers Storage** (non couverte par `pg_dump`) | Copie chiffrée périodique du bucket hors GitHub Artifacts / export ZIP manuel mensuel assumé comme seule sauvegarde des fichiers | Plan de reprise après sinistre (AUD-I08). | Avant 1.0.0 |
+| **OPEN-013** | **Visibilité du dépôt GitHub** | Privé (2 000 min/mois d'Actions, à budgéter) / public (minutes illimitées, code visible) | Budget CI et cron horaire (AUD-I06). | Mise en place de la CI |
