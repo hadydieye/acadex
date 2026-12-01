@@ -756,7 +756,8 @@ export async function getDeletionImpact(
   if (!first) throw new NotFoundError();
   const name = Object.values(first)[0] ?? '';
 
-  // Périmètres supprimés en cascade (DATABASE_SCHEMA §4).
+  // Périmètres supprimés en cascade (DATABASE_SCHEMA §4). Les compteurs ne citent que les
+  // descendants : l'élément supprimé lui-même n'est pas une conséquence (M02 §6).
   const semesterScope = {
     academic_year: sql`select id from semesters where user_id = ${u} and academic_year_id = ${target}`,
     semester: sql`select ${target}`,
@@ -779,9 +780,9 @@ export async function getDeletionImpact(
 
   const [row] = await db.execute<Record<string, number>>(sql`
     select
-      (select count(*) from semesters where user_id = ${u} and id in (${semesterScope}))::int as semesters,
-      (select count(*) from subjects where user_id = ${u} and id in (${subjectScope}))::int as subjects,
-      (select count(*) from chapters where user_id = ${u} and id in (${chapterScope}))::int as chapters,
+      (select count(*) from semesters where user_id = ${u} and id in (${semesterScope}) and id <> ${target})::int as semesters,
+      (select count(*) from subjects where user_id = ${u} and id in (${subjectScope}) and id <> ${target})::int as subjects,
+      (select count(*) from chapters where user_id = ${u} and id in (${chapterScope}) and id <> ${target})::int as chapters,
       (select count(*) from lessons where user_id = ${u} and chapter_id in (${chapterScope}))::int as lessons,
       (select count(*) from notes where user_id = ${u} and chapter_id in (${chapterScope}))::int as notes,
       (select count(*) from assessments where user_id = ${u} and chapter_id in (${chapterScope}))::int as assessments,
