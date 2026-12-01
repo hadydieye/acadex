@@ -16,7 +16,12 @@ export async function middleware(request: NextRequest) {
   const ownerId = process.env.OWNER_USER_ID;
 
   const nonce = btoa(crypto.randomUUID());
-  const csp = buildCsp({ nonce, supabaseUrl, isDev: process.env.NODE_ENV === 'development' });
+  const csp = buildCsp({
+    nonce,
+    supabaseUrl,
+    isDev: process.env.NODE_ENV === 'development',
+    isHttps: (process.env.NEXT_PUBLIC_APP_URL ?? '').startsWith('https://'),
+  });
 
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set('x-nonce', nonce);

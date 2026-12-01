@@ -9,7 +9,12 @@ import { initialsOf } from '@/modules/settings/queries';
 
 describe('buildCsp (NFR-SEC-009)', () => {
   it('production : nonce, pas de unsafe-eval, Supabase autorisé', () => {
-    const csp = buildCsp({ nonce: 'abc', supabaseUrl: 'https://p.supabase.co/', isDev: false });
+    const csp = buildCsp({
+      nonce: 'abc',
+      supabaseUrl: 'https://p.supabase.co/',
+      isDev: false,
+      isHttps: true,
+    });
     expect(csp).toContain("script-src 'self' 'nonce-abc' 'strict-dynamic'");
     expect(csp).not.toContain('unsafe-eval');
     expect(csp).toContain("connect-src 'self' https://p.supabase.co wss://p.supabase.co");
@@ -18,9 +23,20 @@ describe('buildCsp (NFR-SEC-009)', () => {
   });
 
   it('développement : unsafe-eval autorisé pour le rechargement à chaud', () => {
-    expect(buildCsp({ nonce: 'n', supabaseUrl: 'http://127.0.0.1:54321', isDev: true })).toContain(
-      "'unsafe-eval'",
-    );
+    expect(
+      buildCsp({ nonce: 'n', supabaseUrl: 'http://127.0.0.1:54321', isDev: true, isHttps: false }),
+    ).toContain("'unsafe-eval'");
+  });
+
+  it('production servie en HTTP (build local, CI) : pas de upgrade-insecure-requests', () => {
+    const csp = buildCsp({
+      nonce: 'n',
+      supabaseUrl: 'http://127.0.0.1:54321',
+      isDev: false,
+      isHttps: false,
+    });
+    expect(csp).not.toContain('upgrade-insecure-requests');
+    expect(csp).not.toContain('unsafe-eval');
   });
 });
 
