@@ -1,0 +1,98 @@
+# CI ACADEX — DEVOPS §2. Qualité → tests unitaires → build → intégration + E2E (base Supabase locale).
+# Dépôt public : minutes illimitées ; la matrice E2E complète reste réservée à develop/main.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  quality:
+    name: Qualité, typage et tests unitaires
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Conventional Commits (PR)
+        if: github.event_name == 'pull_request'
+        run: pnpm exec commitlint --from ${{ github.event.pull_request.base.sha }} --to ${{ github.event.pull_request.head.sha }}
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test:coverage
+      - name: Traçabilité du cahier des charges
+        run: pnpm docs:matrix
+
+  secrets-scan:
+    name: Recherche de secrets (gitleaks)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  integration-e2e:
+    name: Base locale, RLS, intégration et E2E
+    runs-on: ubuntu-latest
+    needs: quality
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Démarrer Supabase local
+        run: pnpm exec supabase start -x studio,imgproxy,vector,logflare,realtime,edge-runtime,supavisor
+      - name: Générer .env.local
+        run: |
+          eval "$(pnpm exec supabase status -o env)"
+          {
+            echo "NEXT_PUBLIC_APP_URL=http://localhost:3000"
+            echo "NEXT_PUBLIC_SUPABASE_URL=$API_URL"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$ANON_KEY"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SERVICE_ROLE_KEY"
+            echo "DATABASE_URL=$DB_URL"
+            echo "DIRECT_URL=$DB_URL"
+            echo "CRON_SECRET=$(openssl rand -hex 32)"
+            echo "WORKER_WEBHOOK_SECRET=$(openssl rand -hex 32)"
+          } > .env.local
+      - run: pnpm db:migrate
+      - name: Vérification RLS
+        run: pnpm verify:rls
+      - name: Jeu de données de test
+        run: pnpm seed:test | tee seed.out && grep '^OWNER_USER_ID=' seed.out >> .env.local
+      - run: pnpm test:integration
+      - name: Build
+        run: set -a && . ./.env.local && set +a && pnpm build
+      - name: Navigateurs Playwright
+        run: pnpm exec playwright install --with-deps ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && 'chromium firefox webkit' || 'chromium' }}
+      - name: Tests E2E
+        env:
+          ACADEX_E2E_FULL: ${{ (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop') && '1' || '' }}
+        run: set -a && . ./.env.local && set +a && pnpm test:e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-report
+          path: playwright-report
+          retention-days: 7
