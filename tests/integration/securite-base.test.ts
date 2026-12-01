@@ -161,9 +161,11 @@ describe('Infrastructure (ARCHITECTURE §4.4, SECURITY §4)', () => {
   });
 
   it('le bucket acadex-documents est privé et limité à 50 Mo', async () => {
-    const [bucket] = await sql<{ public: boolean; file_size_limit: number }[]>`
+    const [bucket] = await sql<{ public: boolean; file_size_limit: string | number }[]>`
       select public, file_size_limit from storage.buckets where id = 'acadex-documents'`;
-    expect(bucket).toEqual({ public: false, file_size_limit: 52428800 });
+    expect(bucket?.public).toBe(false);
+    // file_size_limit est un bigint, renvoyé sous forme de chaîne par le pilote.
+    expect(Number(bucket?.file_size_limit)).toBe(52428800);
   });
 
   it('le rôle acadex_worker ne peut pas modifier le classement (BR-035)', async () => {
