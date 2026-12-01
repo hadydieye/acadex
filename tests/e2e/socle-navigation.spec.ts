@@ -15,10 +15,14 @@ test('TC-NAV-001 — navigation adaptée à la largeur', async ({ page }) => {
   await page.setViewportSize({ width: 800, height: 1180 });
   await expect(bottom).toBeHidden();
   await expect(page.locator('aside')).toBeVisible();
-  await expect(page.locator('aside').getByText('Tableau de bord')).toBeHidden(); // icônes seules
+  // Icônes seules : le libellé reste lu par les lecteurs d'écran (sr-only, 1 px), que
+  // Playwright considère « visible » ; on vérifie donc sa largeur rendue.
+  const label = page.locator('aside').getByText('Tableau de bord');
+  await expect(label).toHaveCSS('width', '1px');
 
   await page.setViewportSize({ width: 1440, height: 900 });
-  await expect(page.locator('aside').getByText('Tableau de bord')).toBeVisible();
+  await expect(label).not.toHaveCSS('width', '1px');
+  await expect(label).toBeVisible();
 });
 
 test('FR-SET-003 — le thème clair s’applique et persiste sans flash', async ({ page }) => {
