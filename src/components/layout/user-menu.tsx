@@ -14,7 +14,8 @@ export function UserMenu({ initials }: { initials: string }) {
       <DropdownMenu.Trigger
         className="flex size-11 items-center justify-center rounded-full bg-surface-elevated text-sm font-semibold text-foreground md:size-9"
         // Le nom accessible inclut le texte visible (WCAG 2.5.3, règle axe label-content-name-mismatch).
-        aria-label={`Menu du profil (${initials})`}
+        // Pas de parenthèses : axe les retire avant la comparaison.
+        aria-label={`Menu du profil, ${initials}`}
       >
         {initials}
       </DropdownMenu.Trigger>
