@@ -1,0 +1,30 @@
+# Dépendances et builds
+node_modules/
+.next/
+out/
+dist/
+coverage/
+playwright-report/
+test-results/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environnement et secrets
+.env
+.env*.local
+.env.production
+
+# Python (worker)
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Supabase CLI local
+supabase/.branches/
+supabase/.temp/
+
+# Divers
+.DS_Store
+*.log
+.vercel/
