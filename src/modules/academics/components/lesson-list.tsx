@@ -1,6 +1,7 @@
 'use client';
 
 import { Check, GripVertical, Pencil, Trash2 } from 'lucide-react';
+import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useTransition } from 'react';
 import { toast } from 'sonner';
@@ -22,7 +23,7 @@ const STATE_META: Record<LessonState, { label: string; tone: StatusTone }> = {
 };
 
 /** Bouton « Marquer comme lue » : seule action qui marque une leçon (BR-087). */
-function ReadToggle({ lesson }: { lesson: LessonRow }) {
+export function ReadToggle({ lesson }: { lesson: LessonRow }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -96,7 +97,12 @@ export function LessonList({
                 </span>
                 <div className="flex min-w-0 flex-col gap-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium">{l.title}</span>
+                    <Link
+                      href={`/academics/lessons/${l.id}`}
+                      className="font-medium underline-offset-4 hover:underline"
+                    >
+                      {l.title}
+                    </Link>
                     <StatusBadge label={state.label} tone={state.tone} />
                   </div>
                   <p className="text-xs text-muted-foreground">

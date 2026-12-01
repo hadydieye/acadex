@@ -531,3 +531,107 @@ describe('Leçons (incrément 3)', () => {
     );
   });
 });
+
+describe('Notes (incrément 4)', () => {
+  async function chapters() {
+    const { s1Id } = await currentYearAndSemester();
+    const subject = await academics.createSubject(ownerId, {
+      semesterId: s1Id,
+      name: 'Analyse',
+      code: undefined,
+      professorName: undefined,
+      credits: 3,
+      colorHex: '#C5A66D',
+      targetMasteryPct: 80,
+    });
+    const make = (title: string) =>
+      academics.createChapter(ownerId, {
+        subjectId: subject.id,
+        title,
+        description: undefined,
+        difficulty: 3,
+        targetDate: undefined,
+      });
+    return { c1: await make('Suites'), c2: await make('Séries') };
+  }
+  const doc = (text: string) => ({
+    type: 'doc',
+    content: [{ type: 'paragraph', content: [{ type: 'text', text }] }],
+  });
+
+  it('créer une note rend le chapitre « En cours » (activité, M06 §3)', async () => {
+    const { c1 } = await chapters();
+    await academics.saveNote(ownerId, {
+      chapterId: c1.id,
+      lessonId: null,
+      title: 'Note du 01/12/2026',
+      contentJson: doc('Définition'),
+      contentMarkdown: 'Définition',
+    });
+    const [row] = await sql<
+      { status: string }[]
+    >`select status from public.chapters where id = ${c1.id}`;
+    expect(row?.status).toBe('in_progress');
+  });
+
+  it('une leçon d’un autre chapitre est refusée', async () => {
+    const { c1, c2 } = await chapters();
+    const lesson = await academics.upsertLesson(ownerId, {
+      chapterId: c2.id,
+      title: 'Cours 1',
+      lessonType: 'cm',
+      scheduledDate: undefined,
+    });
+    await expectAppError(
+      academics.saveNote(ownerId, {
+        chapterId: c1.id,
+        lessonId: lesson.id,
+        title: 'Note',
+        contentJson: doc('x'),
+        contentMarkdown: 'x',
+      }),
+      'UNPROCESSABLE',
+      'LESSON_OUTSIDE_CHAPTER',
+    );
+  });
+
+  it('autosave : même identifiant, recherche plein texte sans accents (ESR-09)', async () => {
+    const { c1 } = await chapters();
+    const created = await academics.saveNote(ownerId, {
+      chapterId: c1.id,
+      lessonId: null,
+      title: 'Note',
+      contentJson: doc(''),
+      contentMarkdown: '',
+    });
+    const saved = await academics.saveNote(ownerId, {
+      id: created.id,
+      chapterId: c1.id,
+      lessonId: null,
+      title: 'Convergence',
+      contentJson: doc('Une suite géométrique converge si |q| < 1.'),
+      contentMarkdown: 'Une suite géométrique converge si |q| < 1.',
+    });
+    expect(saved.id).toBe(created.id);
+    const rows = await sql<{ id: string }[]>`
+      select id from public.notes
+      where search_vector @@ websearch_to_tsquery('french_unaccent', 'geometrique')`;
+    expect(rows.map((r) => r.id)).toContain(created.id);
+  });
+
+  it('supprimer la dernière note recalcule le chapitre (Non commencé)', async () => {
+    const { c1 } = await chapters();
+    const note = await academics.saveNote(ownerId, {
+      chapterId: c1.id,
+      lessonId: null,
+      title: 'Note',
+      contentJson: doc('x'),
+      contentMarkdown: 'x',
+    });
+    await academics.deleteNote(ownerId, note.id);
+    const [row] = await sql<
+      { status: string }[]
+    >`select status from public.chapters where id = ${c1.id}`;
+    expect(row?.status).toBe('not_started');
+  });
+});

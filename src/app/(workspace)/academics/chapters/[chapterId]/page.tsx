@@ -9,9 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { requireOwnerSession } from '@/db/context';
 import { formatDate } from '@/lib/utils';
-import { getChapterDetail } from '@/modules/academics';
+import { getChapterDetail, listNotes } from '@/modules/academics';
 import { LessonFormDialog } from '@/modules/academics/components/lesson-form-dialog';
 import { LessonList } from '@/modules/academics/components/lesson-list';
+import { NotesPanel } from '@/modules/academics/components/notes-panel';
 import { READING_CAP_PCT } from '@/modules/progress';
 
 export const metadata: Metadata = { title: 'Chapitre' };
@@ -24,6 +25,7 @@ export default async function ChapterPage({ params }: { params: Promise<{ chapte
     ? await getChapterDetail(userId, chapterId)
     : null;
   if (!chapter) notFound();
+  const notes = await listNotes(userId, { chapterId: chapter.id });
 
   const read = chapter.lessons.filter((l) => l.isRead).length;
   const capped = !chapter.hasPracticalValidation;
@@ -111,6 +113,9 @@ export default async function ChapterPage({ params }: { params: Promise<{ chapte
           lessons={chapter.lessons}
         />
       )}
+      <div className="mt-8">
+        <NotesPanel chapterId={chapter.id} notes={notes} />
+      </div>
     </>
   );
 }

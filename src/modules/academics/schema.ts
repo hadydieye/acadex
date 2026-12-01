@@ -224,3 +224,27 @@ export const reorderLessonsSchema = z.object({
   chapterId: uuid,
   orderedIds: z.array(uuid).min(1),
 });
+
+// --- Notes (FR-ACAD-009, -010) ---
+/** Taille maximale de `content_json` sérialisé (M02 §5). */
+export const NOTE_MAX_BYTES = 1_000_000;
+
+export const saveNoteSchema = z.object({
+  id: uuid.optional(),
+  chapterId: uuid,
+  lessonId: uuid.optional().nullable(),
+  title: z
+    .string()
+    .trim()
+    .min(1, 'Le titre est requis.')
+    .max(200, 'Le titre compte au plus 200 caractères.'),
+  contentJson: z
+    .record(z.unknown())
+    .refine((v) => v.type === 'doc', 'Contenu de note invalide.')
+    .refine(
+      (v) => new TextEncoder().encode(JSON.stringify(v)).length <= NOTE_MAX_BYTES,
+      'La note dépasse 1 Mo.',
+    ),
+  contentMarkdown: z.string().max(NOTE_MAX_BYTES),
+});
+export type SaveNoteInput = z.input<typeof saveNoteSchema>;

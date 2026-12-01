@@ -113,3 +113,9 @@ export function lessonState(isRead: boolean, notesCount: number): LessonState {
   if (isRead) return 'read';
   return notesCount > 0 ? 'in_progress' : 'not_started';
 }
+
+/** Titre par défaut d'une note : « Note du JJ/MM/AAAA » (M02 §5). */
+export function defaultNoteTitle(today: string): string {
+  const [y, m, d] = today.split('-');
+  return `Note du ${d}/${m}/${y}`;
+}

@@ -5,6 +5,7 @@ import {
   academicYears,
   chapters,
   lessons,
+  notes,
   progressRecords,
   semesters,
   subjects,
@@ -368,5 +369,122 @@ export async function getChapterDetail(
     semester: { startDate: row.semesterStart, endDate: row.semesterEnd },
     siblings,
     lessons: lessonRows,
+  };
+}
+
+export type NoteSummary = {
+  id: string;
+  title: string;
+  lessonId: string | null;
+  lessonTitle: string | null;
+  updatedAt: Date;
+};
+
+/** Notes d'un chapitre (SCR-ACAD-04), éventuellement limitées à une leçon (SCR-ACAD-05). */
+export async function listNotes(
+  userId: string,
+  scope: { chapterId: string; lessonId?: string },
+): Promise<NoteSummary[]> {
+  return getDb()
+    .select({
+      id: notes.id,
+      title: notes.title,
+      lessonId: notes.lessonId,
+      lessonTitle: lessons.title,
+      updatedAt: notes.updatedAt,
+    })
+    .from(notes)
+    .leftJoin(lessons, eq(lessons.id, notes.lessonId))
+    .where(
+      and(
+        eq(notes.userId, userId),
+        eq(notes.chapterId, scope.chapterId),
+        scope.lessonId ? eq(notes.lessonId, scope.lessonId) : undefined,
+      ),
+    )
+    .orderBy(desc(notes.updatedAt));
+}
+
+export type NoteDetail = {
+  id: string;
+  title: string;
+  contentJson: Record<string, unknown>;
+  updatedAt: string;
+  chapter: { id: string; title: string };
+  subject: { id: string; name: string };
+  lesson: { id: string; title: string } | null;
+};
+
+/** Note ouverte dans l'éditeur (SCR-ACAD-05). */
+export async function getNote(userId: string, noteId: string): Promise<NoteDetail | null> {
+  const [row] = await getDb()
+    .select({
+      id: notes.id,
+      title: notes.title,
+      contentJson: notes.contentJson,
+      updatedAt: notes.updatedAt,
+      chapterId: chapters.id,
+      chapterTitle: chapters.title,
+      subjectId: subjects.id,
+      subjectName: subjects.name,
+      lessonId: lessons.id,
+      lessonTitle: lessons.title,
+    })
+    .from(notes)
+    .innerJoin(chapters, eq(chapters.id, notes.chapterId))
+    .innerJoin(subjects, eq(subjects.id, chapters.subjectId))
+    .leftJoin(lessons, eq(lessons.id, notes.lessonId))
+    .where(and(eq(notes.id, noteId), eq(notes.userId, userId)))
+    .limit(1);
+  if (!row) return null;
+  return {
+    id: row.id,
+    title: row.title,
+    contentJson: row.contentJson,
+    updatedAt: row.updatedAt.toISOString(),
+    chapter: { id: row.chapterId, title: row.chapterTitle },
+    subject: { id: row.subjectId, name: row.subjectName },
+    lesson: row.lessonId && row.lessonTitle ? { id: row.lessonId, title: row.lessonTitle } : null,
+  };
+}
+
+export type LessonDetail = LessonRow & {
+  chapter: { id: string; title: string };
+  subject: { id: string; name: string; colorHex: string };
+};
+
+/** SCR-ACAD-05 : métadonnées de la leçon. */
+export async function getLessonDetail(
+  userId: string,
+  lessonId: string,
+): Promise<LessonDetail | null> {
+  const [row] = await getDb()
+    .select({
+      id: lessons.id,
+      title: lessons.title,
+      lessonType: lessons.lessonType,
+      scheduledDate: lessons.scheduledDate,
+      isRead: lessons.isRead,
+      notesCount:
+        sql<number>`(select count(*) from notes n where n.lesson_id = ${lessons.id})`.mapWith(
+          Number,
+        ),
+      chapterId: chapters.id,
+      chapterTitle: chapters.title,
+      subjectId: subjects.id,
+      subjectName: subjects.name,
+      colorHex: subjects.colorHex,
+    })
+    .from(lessons)
+    .innerJoin(chapters, eq(chapters.id, lessons.chapterId))
+    .innerJoin(subjects, eq(subjects.id, chapters.subjectId))
+    .where(and(eq(lessons.id, lessonId), eq(lessons.userId, userId)))
+    .limit(1);
+  if (!row) return null;
+  const { chapterId, chapterTitle, subjectId, subjectName, colorHex, ...lesson } = row;
+  return {
+    ...lesson,
+    chapter: { id: chapterId, title: chapterTitle },
+    subject: { id: subjectId, name: subjectName, colorHex },
   };
 }

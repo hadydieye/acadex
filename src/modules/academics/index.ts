@@ -4,6 +4,12 @@ export {
   listAcademicYears,
   listSubjectCards,
   getChapterDetail,
+  getLessonDetail,
+  getNote,
+  listNotes,
+  type LessonDetail,
+  type NoteDetail,
+  type NoteSummary,
   getSubjectDetail,
   type ChapterDetail,
   type LessonRow,
@@ -14,7 +20,7 @@ export {
   type SubjectCard,
   type YearWithSemesters,
 } from './queries';
-export { DEFAULT_SUBJECT_COLOR, SUBJECT_COLORS, suggestYearLabel } from './rules';
+export { DEFAULT_SUBJECT_COLOR, defaultNoteTitle, SUBJECT_COLORS, suggestYearLabel } from './rules';
 export {
   createAcademicYearSchema,
   createSemesterSchema,

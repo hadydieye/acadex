@@ -112,3 +112,86 @@
     background-image: radial-gradient(circle at 15% 0%, hsl(var(--primary) / 0.1), transparent 55%);
   }
 }
+
+/* Contenu des notes Tiptap (FR-ACAD-009) — uniquement des jetons du thème. */
+@layer components {
+  .note-content {
+    @apply min-h-[50vh] text-base leading-7 text-foreground outline-none;
+  }
+  .note-content > * + * {
+    @apply mt-3;
+  }
+  .note-content h1 {
+    @apply font-heading text-2xl font-semibold;
+  }
+  .note-content h2 {
+    @apply font-heading text-xl font-semibold;
+  }
+  .note-content h3 {
+    @apply font-heading text-lg font-semibold;
+  }
+  .note-content ul {
+    @apply list-disc pl-6;
+  }
+  .note-content ol {
+    @apply list-decimal pl-6;
+  }
+  .note-content blockquote {
+    @apply border-l-2 border-border pl-4 text-muted-foreground;
+  }
+  .note-content code {
+    @apply rounded bg-surface-elevated px-1 py-0.5 font-mono text-sm;
+  }
+  .note-content pre {
+    @apply overflow-x-auto rounded-md bg-surface-elevated p-3 font-mono text-sm;
+  }
+  .note-content pre code {
+    @apply bg-transparent p-0;
+  }
+  .note-content a {
+    @apply text-primary underline underline-offset-4;
+  }
+  .note-content table {
+    @apply w-full border-collapse text-sm;
+  }
+  .note-content th,
+  .note-content td {
+    @apply border border-border px-2 py-1 text-left align-top;
+  }
+  .note-content th {
+    @apply bg-surface-elevated font-semibold;
+  }
+  .note-callout {
+    @apply rounded-md border border-l-4 border-border border-l-primary bg-surface p-3;
+  }
+  .note-callout::before {
+    content: attr(data-label);
+    @apply mb-1 block text-xs font-semibold uppercase tracking-wide text-primary;
+  }
+  .note-callout[data-callout='warning'] {
+    @apply border-l-warning;
+  }
+  .note-callout[data-callout='warning']::before {
+    @apply text-warning;
+  }
+  .note-callout[data-callout='example'] {
+    @apply border-l-info;
+  }
+  .note-callout[data-callout='example']::before {
+    @apply text-info;
+  }
+  .note-math-block {
+    @apply overflow-x-auto py-2 text-center;
+  }
+  .note-math-inline [role='button'],
+  .note-math-block [role='button'] {
+    @apply cursor-pointer rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring;
+  }
+  .note-content [data-selected] {
+    @apply rounded ring-2 ring-ring;
+  }
+  .note-content p.is-editor-empty:first-child::before {
+    content: attr(data-placeholder);
+    @apply pointer-events-none float-left h-0 text-muted-foreground;
+  }
+}

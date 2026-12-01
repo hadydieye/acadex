@@ -1,7 +1,7 @@
 import 'server-only';
 import { and, asc, eq, max, ne, sql } from 'drizzle-orm';
 import { getDb, type Db } from '@/db';
-import { academicYears, chapters, lessons, semesters, subjects } from '@/db/schema';
+import { academicYears, chapters, lessons, notes, semesters, subjects } from '@/db/schema';
 import { isUniqueViolation } from '@/lib/db-errors';
 import { ConflictError, NotFoundError, UnprocessableError, ValidationError } from '@/lib/errors';
 import {
@@ -27,6 +27,7 @@ import {
   type DeletionEntity,
   type reorderChaptersSchema,
   type reorderLessonsSchema,
+  type saveNoteSchema,
   type upsertLessonSchema,
   type updateChapterSchema,
   type updateSubjectSchema,
@@ -645,6 +646,73 @@ export async function reorderLessons(userId: string, input: z.output<typeof reor
     await writeLessonOrder(tx, userId, input.orderedIds);
   });
   return { chapterId: input.chapterId };
+}
+
+// --- Notes ---
+
+async function findNote(db: Db | Tx, userId: string, id: string) {
+  const [note] = await db
+    .select({ id: notes.id, chapterId: notes.chapterId })
+    .from(notes)
+    .where(and(eq(notes.id, id), eq(notes.userId, userId)))
+    .limit(1);
+  if (!note) throw new NotFoundError();
+  return note;
+}
+
+/**
+ * `saveNote` : création ou sauvegarde (autosave). La progression n'est recalculée qu'à la
+ * création — une note est une activité (M06 §3) ; sa date de mise à jour est lue au recalcul
+ * suivant pour l'inactivité. Concurrence entre onglets : le dernier enregistrement gagne (H-09).
+ */
+export async function saveNote(userId: string, input: z.output<typeof saveNoteSchema>) {
+  const db = getDb();
+  await findChapter(db, userId, input.chapterId);
+  if (input.lessonId) {
+    const lesson = await findLesson(db, userId, input.lessonId);
+    if (lesson.chapterId !== input.chapterId) {
+      throw new UnprocessableError(
+        'La leçon choisie n’appartient pas à ce chapitre.',
+        'LESSON_OUTSIDE_CHAPTER',
+      );
+    }
+  }
+  const fields = {
+    chapterId: input.chapterId,
+    lessonId: input.lessonId ?? null,
+    title: input.title,
+    contentJson: input.contentJson,
+    contentMarkdown: input.contentMarkdown,
+  };
+
+  if (input.id) {
+    const note = await findNote(db, userId, input.id);
+    const [saved] = await db
+      .update(notes)
+      .set(fields)
+      .where(and(eq(notes.id, note.id), eq(notes.userId, userId)))
+      .returning({ updatedAt: notes.updatedAt });
+    if (note.chapterId !== input.chapterId) {
+      await recomputeChapterProgress(userId, note.chapterId);
+      await recomputeChapterProgress(userId, input.chapterId);
+    }
+    return { id: note.id, updatedAt: saved!.updatedAt.toISOString() };
+  }
+
+  const [created] = await db
+    .insert(notes)
+    .values({ userId, ...fields })
+    .returning({ id: notes.id, updatedAt: notes.updatedAt });
+  await recomputeChapterProgress(userId, input.chapterId);
+  return { id: created!.id, updatedAt: created!.updatedAt.toISOString() };
+}
+
+export async function deleteNote(userId: string, id: string) {
+  const db = getDb();
+  const note = await findNote(db, userId, id);
+  await db.delete(notes).where(and(eq(notes.id, id), eq(notes.userId, userId)));
+  await recomputeChapterProgress(userId, note.chapterId);
+  return { id, chapterId: note.chapterId };
 }
 
 // --- Impact de suppression (BR-018, M02 §6) ---
